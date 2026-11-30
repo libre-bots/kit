@@ -22,8 +22,8 @@ from librebots.kit.mentions import CommandMentions
 __all__ = ["loader"]
 
 _LOGGER = logging.getLogger(__name__)
-# Discord fails a command that gets no answer within three seconds, and the mention of /privacy may take one.
-_STATS_TIMEOUT = 1.5
+# Discord fails a command that gets no answer within three seconds.
+_STATS_TIMEOUT = 2
 
 loader = lightbulb.Loader()
 
@@ -46,8 +46,6 @@ class _Info(
         hub: Hub = lightbulb.di.INJECTED,
         mentions: CommandMentions = lightbulb.di.INJECTED,
     ) -> None:
-        privacy = await mentions.mention("privacy")
-
         servers: int | None = None
         try:
             stats = await call_hub("GetStats", hub.stats.GetStats(GetStatsRequest(), timeout=_STATS_TIMEOUT))
@@ -72,7 +70,7 @@ class _Info(
         layout = ui.Container(
             ui.TextDisplay(f"### {bot.name}"),
             ui.TextDisplay(catalog.text(locale, "bot-description")),
-            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy', privacy=privacy)}"),
+            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy', privacy=mentions.mention('privacy'))}"),
             ui.Row(*links),
             accent_color=bot.accent_color,
         )

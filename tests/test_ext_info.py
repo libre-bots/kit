@@ -98,7 +98,8 @@ class InfoBot:
         registry.register_value(Catalog, catalog)
         registry.register_value(Hub, hub)
         registry.register_value(BotInfo, STARBOARD)
-        registry.register_value(CommandMentions, CommandMentions(self.rest))
+        self.mentions = CommandMentions(self.rest)
+        registry.register_value(CommandMentions, self.mentions)
 
     async def __aenter__(self) -> Self:
         await self.client.load_extensions(EXTENSION)
@@ -204,6 +205,7 @@ async def test_links_privacy_as_a_command_mention(stats: tuple[Hub, FakeStats], 
 
     async with InfoBot(stats[0], catalog, config()) as bot:
         bot.rest.fetch_application_commands.return_value = [privacy]
+        await bot.mentions.load()
         _, texts, _ = await bot.info()
 
     assert texts[2].endswith("\nUse </privacy:1502> to see, export or delete what this bot stores about you.")

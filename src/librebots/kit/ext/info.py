@@ -1,7 +1,7 @@
 """Adds `/info`: the bot's name, description and version, how many servers it serves, who runs it, and links.
 
-Needs `BotInfo`, `Config`, `Hub` and a `Catalog` with kit's texts and the bot's `bot-description` in lightbulb's
-dependency injection.
+Needs `BotInfo`, `Config`, `Hub`, `CommandMentions` and a `Catalog` with kit's texts and the bot's `bot-description` in
+lightbulb's dependency injection.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from librebots.kit.bot import BotInfo
 from librebots.kit.config import Config
 from librebots.kit.hub import Hub, HubError, call_hub
 from librebots.kit.i18n import Catalog
+from librebots.kit.mentions import CommandMentions
 
 __all__ = ["loader"]
 
@@ -43,6 +44,7 @@ class _Info(
         config: Config = lightbulb.di.INJECTED,
         catalog: Catalog = lightbulb.di.INJECTED,
         hub: Hub = lightbulb.di.INJECTED,
+        mentions: CommandMentions = lightbulb.di.INJECTED,
     ) -> None:
         servers: int | None = None
         try:
@@ -68,7 +70,7 @@ class _Info(
         layout = ui.Container(
             ui.TextDisplay(f"### {bot.name}"),
             ui.TextDisplay(catalog.text(locale, "bot-description")),
-            ui.TextDisplay(f"-# {meta}\n-# {catalog.text(locale, 'kit-info-privacy')}"),
+            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy', privacy=mentions.mention('privacy'))}"),
             ui.Row(*links),
             accent_color=bot.accent_color,
         )

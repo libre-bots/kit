@@ -5,6 +5,7 @@ from librebots.kit.config import Config, ConfigError
 from librebots.kit.guilds import GuildReporter, SyncResult
 from librebots.kit.hub import Hub, HubError, HubRequestError, HubUnavailableError, call_hub, connect_hub
 from librebots.kit.i18n import LOCALES, Catalog, CatalogError
+from librebots.kit.mentions import CommandMentions
 from librebots.kit.privacy import Privacy
 
 __all__ = [
@@ -12,6 +13,7 @@ __all__ = [
     "BotInfo",
     "Catalog",
     "CatalogError",
+    "CommandMentions",
     "Config",
     "ConfigError",
     "GuildReporter",

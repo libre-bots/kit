@@ -15,7 +15,7 @@ import pytest
 from hub_server import serving
 from librebots.hub.v1 import stats_pb2, stats_pb2_grpc
 
-from librebots.kit import LOCALES, BotInfo, Catalog, Config, Hub
+from librebots.kit import LOCALES, BotInfo, Catalog, CommandMentions, Config, Hub
 from librebots.kit.ext import info
 
 EXTENSION = "librebots.kit.ext.info"
@@ -29,7 +29,7 @@ STARBOARD = BotInfo(
 SOURCE = ("Source code", "https://github.com/libre-bots/starboard")
 SUPPORT = ("Support", "https://example.org/support")
 POLICY = ("Privacy policy", "https://example.org/privacy")
-PRIVACY = "-# Use /privacy to see, export or delete what this bot stores about you."
+PRIVACY = "Use /privacy to see, export or delete what this bot stores about you."
 
 
 class FakeStats(stats_pb2_grpc.StatsServiceServicer):
@@ -87,6 +87,8 @@ def config(**values: str) -> Config:
 
 class InfoBot:
     def __init__(self, hub: Hub, catalog: Catalog, settings: Config) -> None:
+        self.rest = create_autospec(hikari.api.RESTClient, instance=True)
+        self.rest.fetch_application_commands.return_value = []
         app: hikari.GatewayBot = create_autospec(hikari.GatewayBot, instance=True)
         self.client = lightbulb.client_from_app(
             app, localization_provider=catalog.localization_provider, sync_commands=False
@@ -96,6 +98,8 @@ class InfoBot:
         registry.register_value(Catalog, catalog)
         registry.register_value(Hub, hub)
         registry.register_value(BotInfo, STARBOARD)
+        self.mentions = CommandMentions(self.rest)
+        registry.register_value(CommandMentions, self.mentions)
 
     async def __aenter__(self) -> Self:
         await self.client.load_extensions(EXTENSION)
@@ -141,7 +145,7 @@ async def test_shows_the_bot_its_operator_and_links(stats: tuple[Hub, FakeStats]
         [
             "### LibreStarboard",
             "Pins the best messages of a server.",
-            f"-# Version 1.2.0 · 1,234 servers · Run by Example Operator (ops@example.org)\n{PRIVACY}",
+            f"Version 1.2.0 · 1,234 servers · Run by Example Operator (`ops@example.org`)\n{PRIVACY}",
         ],
         [SOURCE, SUPPORT, POLICY],
     )
@@ -162,7 +166,7 @@ async def test_counts_one_server_in_the_singular(stats: tuple[Hub, FakeStats], c
     async with InfoBot(stats[0], catalog, config()) as bot:
         _, texts, _ = await bot.info()
 
-    assert texts[2].startswith("-# Version 1.2.0 · 1 server · ")
+    assert texts[2].startswith("Version 1.2.0 · 1 server · ")
 
 
 @pytest.mark.parametrize("cause", ["hub down", "bot unknown to the hub"])
@@ -178,7 +182,7 @@ async def test_shows_no_server_count_without_one_from_the_hub(
         async with InfoBot(stats[0], catalog, config()) as bot:
             _, texts, _ = await bot.info()
 
-    assert texts[2] == f"-# Version 1.2.0 · Run by Example Operator (ops@example.org)\n{PRIVACY}"
+    assert texts[2] == f"Version 1.2.0 · Run by Example Operator (`ops@example.org`)\n{PRIVACY}"
     assert "server count" in caplog.text
 
 
@@ -188,7 +192,20 @@ async def test_answers_in_the_language_of_the_caller(stats: tuple[Hub, FakeStats
 
     assert texts[1:] == [
         "Heftet die besten Nachrichten eines Servers an.",
-        "-# Version 1.2.0 · 1.234 Server · Betrieben von Example Operator (ops@example.org)\n"
-        "-# Mit /privacy siehst, exportierst oder löschst du, was dieser Bot über dich speichert.",
+        "Version 1.2.0 · 1.234 Server · Betrieben von Example Operator (`ops@example.org`)\n"
+        "Mit /privacy siehst, exportierst oder löschst du, was dieser Bot über dich speichert.",
     ]
     assert [label for label, _ in buttons] == ["Quellcode", "Datenschutzerklärung"]
+
+
+async def test_links_privacy_as_a_command_mention(stats: tuple[Hub, FakeStats], catalog: Catalog) -> None:
+    privacy = create_autospec(hikari.SlashCommand, instance=True)
+    privacy.name = "privacy"
+    privacy.id = hikari.Snowflake(1502)
+
+    async with InfoBot(stats[0], catalog, config()) as bot:
+        bot.rest.fetch_application_commands.return_value = [privacy]
+        await bot.mentions.load()
+        _, texts, _ = await bot.info()
+
+    assert texts[2].endswith("\nUse </privacy:1502> to see, export or delete what this bot stores about you.")

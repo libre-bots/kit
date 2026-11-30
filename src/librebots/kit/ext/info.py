@@ -6,6 +6,7 @@ dependency injection.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import hikari
@@ -21,8 +22,11 @@ from librebots.kit.i18n import Catalog
 __all__ = ["loader"]
 
 _LOGGER = logging.getLogger(__name__)
-# Discord fails a command that gets no answer within three seconds.
-_STATS_TIMEOUT = 2
+# Discord fails a command that gets no answer within three seconds; the first /info can wait for both lookups.
+_COMMANDS_TIMEOUT = 1
+_STATS_TIMEOUT = 1.5
+# A command keeps its id while it stays registered, so one lookup per application is enough.
+_privacy_mentions: dict[hikari.Snowflake, str] = {}
 
 loader = lightbulb.Loader()
 
@@ -44,6 +48,19 @@ class _Info(
         catalog: Catalog = lightbulb.di.INJECTED,
         hub: Hub = lightbulb.di.INJECTED,
     ) -> None:
+        application = ctx.interaction.application_id
+        privacy = _privacy_mentions.get(application)
+        if privacy is None:
+            try:
+                async with asyncio.timeout(_COMMANDS_TIMEOUT):
+                    commands = await ctx.client.rest.fetch_application_commands(application)
+            except (hikari.HTTPError, TimeoutError) as exc:
+                _LOGGER.warning("Showing /info without a link to /privacy: %r", exc)
+            else:
+                privacy = next((f"</privacy:{command.id}>" for command in commands if command.name == "privacy"), None)
+                if privacy is not None:
+                    _privacy_mentions[application] = privacy
+
         servers: int | None = None
         try:
             stats = await call_hub("GetStats", hub.stats.GetStats(GetStatsRequest(), timeout=_STATS_TIMEOUT))
@@ -68,7 +85,7 @@ class _Info(
         layout = ui.Container(
             ui.TextDisplay(f"### {bot.name}"),
             ui.TextDisplay(catalog.text(locale, "bot-description")),
-            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy')}"),
+            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy', privacy=privacy or '/privacy')}"),
             ui.Row(*links),
             accent_color=bot.accent_color,
         )

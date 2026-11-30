@@ -13,7 +13,7 @@ kit-info-meta = Version { $version } · { $servers ->
        *[other] { $servers } servers
     } · Run by { $operator } (`{ $contact }`)
 kit-info-meta-without-servers = Version { $version } · Run by { $operator } (`{ $contact }`)
-kit-info-privacy = Use /privacy to see, export or delete what this bot stores about you.
+kit-info-privacy = Use { $privacy } to see, export or delete what this bot stores about you.
 kit-info-source = Source code
 kit-info-support = Support
 kit-info-privacy-policy = Privacy policy

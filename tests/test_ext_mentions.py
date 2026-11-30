@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from http import HTTPStatus
@@ -28,12 +29,18 @@ def provide(client: lightbulb.Client, mentions: CommandMentions) -> None:
     client.di.registry_for(lightbulb.di.Contexts.DEFAULT).register_value(CommandMentions, mentions)
 
 
-async def test_loads_the_command_ids(client: lightbulb.Client) -> None:
+async def test_loads_the_command_ids_once_the_bot_starts(client: lightbulb.Client) -> None:
+    loaded = asyncio.Event()
     mentions = create_autospec(CommandMentions, instance=True)
+    mentions.load.side_effect = loaded.set
     provide(client, mentions)
 
-    async with client.di.enter_context(lightbulb.di.Contexts.DEFAULT):
-        await mentions_ext.load_command_mentions()
+    await client.start()
+    try:
+        async with asyncio.timeout(1):
+            await loaded.wait()
+    finally:
+        await client.stop()
 
     mentions.load.assert_awaited_once_with()
 

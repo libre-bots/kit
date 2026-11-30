@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
-from unittest.mock import create_autospec
+from unittest.mock import NonCallableMagicMock, create_autospec
 
 import hikari
 import pytest
@@ -19,7 +18,7 @@ def slash(name: str, command_id: int) -> hikari.SlashCommand:
     return command
 
 
-def discord(*commands: hikari.PartialCommand) -> Any:
+def discord(*commands: hikari.PartialCommand) -> NonCallableMagicMock:
     rest = create_autospec(hikari.api.RESTClient, instance=True)
     application = create_autospec(hikari.Application, instance=True)
     application.id = APPLICATION

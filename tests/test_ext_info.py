@@ -29,7 +29,7 @@ STARBOARD = BotInfo(
 SOURCE = ("Source code", "https://github.com/libre-bots/starboard")
 SUPPORT = ("Support", "https://example.org/support")
 POLICY = ("Privacy policy", "https://example.org/privacy")
-PRIVACY = "-# Use /privacy to see, export or delete what this bot stores about you."
+PRIVACY = "Use /privacy to see, export or delete what this bot stores about you."
 
 
 class FakeStats(stats_pb2_grpc.StatsServiceServicer):
@@ -141,7 +141,7 @@ async def test_shows_the_bot_its_operator_and_links(stats: tuple[Hub, FakeStats]
         [
             "### LibreStarboard",
             "Pins the best messages of a server.",
-            f"-# Version 1.2.0 · 1,234 servers · Run by Example Operator (ops@example.org)\n{PRIVACY}",
+            f"Version 1.2.0 · 1,234 servers · Run by Example Operator (`ops@example.org`)\n{PRIVACY}",
         ],
         [SOURCE, SUPPORT, POLICY],
     )
@@ -162,7 +162,7 @@ async def test_counts_one_server_in_the_singular(stats: tuple[Hub, FakeStats], c
     async with InfoBot(stats[0], catalog, config()) as bot:
         _, texts, _ = await bot.info()
 
-    assert texts[2].startswith("-# Version 1.2.0 · 1 server · ")
+    assert texts[2].startswith("Version 1.2.0 · 1 server · ")
 
 
 @pytest.mark.parametrize("cause", ["hub down", "bot unknown to the hub"])
@@ -178,7 +178,7 @@ async def test_shows_no_server_count_without_one_from_the_hub(
         async with InfoBot(stats[0], catalog, config()) as bot:
             _, texts, _ = await bot.info()
 
-    assert texts[2] == f"-# Version 1.2.0 · Run by Example Operator (ops@example.org)\n{PRIVACY}"
+    assert texts[2] == f"Version 1.2.0 · Run by Example Operator (`ops@example.org`)\n{PRIVACY}"
     assert "server count" in caplog.text
 
 
@@ -188,7 +188,7 @@ async def test_answers_in_the_language_of_the_caller(stats: tuple[Hub, FakeStats
 
     assert texts[1:] == [
         "Heftet die besten Nachrichten eines Servers an.",
-        "-# Version 1.2.0 · 1.234 Server · Betrieben von Example Operator (ops@example.org)\n"
-        "-# Mit /privacy siehst, exportierst oder löschst du, was dieser Bot über dich speichert.",
+        "Version 1.2.0 · 1.234 Server · Betrieben von Example Operator (`ops@example.org`)\n"
+        "Mit /privacy siehst, exportierst oder löschst du, was dieser Bot über dich speichert.",
     ]
     assert [label for label, _ in buttons] == ["Quellcode", "Datenschutzerklärung"]

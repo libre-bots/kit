@@ -11,8 +11,8 @@ kit-cmd-info =
 kit-info-meta = Version { $version } · { $servers ->
         [one] { $servers } server
        *[other] { $servers } servers
-    } · Run by { $operator } ({ $contact })
-kit-info-meta-without-servers = Version { $version } · Run by { $operator } ({ $contact })
+    } · Run by { $operator } (`{ $contact }`)
+kit-info-meta-without-servers = Version { $version } · Run by { $operator } (`{ $contact }`)
 kit-info-privacy = Use /privacy to see, export or delete what this bot stores about you.
 kit-info-source = Source code
 kit-info-support = Support
@@ -21,7 +21,7 @@ kit-info-privacy-policy = Privacy policy
 kit-cmd-privacy =
     .name = privacy
     .description = See, export or delete what this bot stores about you
-kit-privacy-overview = { $operator } ({ $contact }) runs this instance of { $bot }.
+kit-privacy-overview = { $operator } (`{ $contact }`) runs this instance of { $bot }.
     .title = Your data
     .stored = It stores about you:
     .nothing = It stores nothing about you.

@@ -233,7 +233,7 @@ async def test_shows_who_runs_the_bot_and_what_it_stores(bot: Bot) -> None:
     assert screen.accent == hikari.Color(0xEF9F27)
     assert screen.texts == [
         "### Your data",
-        "Example Operator (ops@example.org) runs this instance of LibreStarboard.",
+        "Example Operator (`ops@example.org`) runs this instance of LibreStarboard.",
         "It stores about you:\n- 12 starboard entries\n- 87 stars",
     ]
     assert list(screen.buttons) == ["Export my data", "Delete my data", "Privacy policy"]
@@ -411,7 +411,7 @@ async def test_answers_in_the_language_of_the_caller(bot: Bot) -> None:
 
     assert screen.texts == [
         "### Deine Daten",
-        "Example Operator (ops@example.org) betreibt diese Instanz von LibreStarboard.",
+        "Example Operator (`ops@example.org`) betreibt diese Instanz von LibreStarboard.",
         "Über dich gespeichert:\n- 12 Starboard-Einträge\n- 87 Sterne",
     ]
     assert list(screen.buttons) == ["Meine Daten exportieren", "Meine Daten löschen", "Datenschutzerklärung"]

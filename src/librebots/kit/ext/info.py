@@ -68,7 +68,7 @@ class _Info(
         layout = ui.Container(
             ui.TextDisplay(f"### {bot.name}"),
             ui.TextDisplay(catalog.text(locale, "bot-description")),
-            ui.TextDisplay(f"-# {meta}\n-# {catalog.text(locale, 'kit-info-privacy')}"),
+            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy')}"),
             ui.Row(*links),
             accent_color=bot.accent_color,
         )

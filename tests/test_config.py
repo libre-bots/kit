@@ -41,6 +41,7 @@ def test_reads_the_required_values_and_fills_in_defaults() -> None:
     assert config.privacy_policy_url == "https://example.org/privacy"
     assert config.support_url is None
     assert config.rest_url is None
+    assert config.apply_profile is True
     assert config.log_level == "INFO"
 
 
@@ -51,6 +52,7 @@ def test_reads_the_optional_values() -> None:
             HUB_CA_FILE="/run/secrets/hub_ca.pem",
             SUPPORT_URL="https://example.org/support",
             REST_URL="http://rest-proxy:8080/api/v10",
+            APPLY_PROFILE="false",
             LOG_LEVEL="DEBUG",
         )
     )
@@ -58,6 +60,7 @@ def test_reads_the_optional_values() -> None:
     assert config.hub_ca_file == "/run/secrets/hub_ca.pem"
     assert config.support_url == "https://example.org/support"
     assert config.rest_url == "http://rest-proxy:8080/api/v10"
+    assert config.apply_profile is False
     assert config.log_level == "DEBUG"
 
 
@@ -212,6 +215,20 @@ def test_rejects_invalid_shards(ids: str, count: str) -> None:
 def test_rejects_an_invalid_url(name: str, value: str) -> None:
     with pytest.raises(ConfigError, match=name):
         Config.from_env(env(**{name: value}))
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("true", True), ("TRUE", True), ("1", True), ("false", False), ("False", False), ("0", False)],
+)
+def test_parses_apply_profile(value: str, expected: bool) -> None:
+    assert Config.from_env(env(APPLY_PROFILE=value)).apply_profile is expected
+
+
+@pytest.mark.parametrize("value", ["yes", "on", "2"])
+def test_rejects_an_unclear_apply_profile(value: str) -> None:
+    with pytest.raises(ConfigError, match="APPLY_PROFILE"):
+        Config.from_env(env(APPLY_PROFILE=value))
 
 
 def test_accepts_a_lowercase_log_level() -> None:

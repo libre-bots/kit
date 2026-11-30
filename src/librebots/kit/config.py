@@ -38,6 +38,7 @@ class Config(msgspec.Struct, frozen=True, kw_only=True, rename="upper"):
     privacy_policy_url: str
     support_url: str | None = None
     rest_url: str | None = None
+    apply_profile: bool = True
     log_level: LogLevel = "INFO"
 
     @classmethod

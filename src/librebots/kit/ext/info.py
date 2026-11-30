@@ -1,12 +1,11 @@
 """Adds `/info`: the bot's name, description and version, how many servers it serves, who runs it, and links.
 
-Needs `BotInfo`, `Config`, `Hub` and a `Catalog` with kit's texts and the bot's `bot-description` in lightbulb's
-dependency injection.
+Needs `BotInfo`, `Config`, `Hub`, `CommandMentions` and a `Catalog` with kit's texts and the bot's `bot-description` in
+lightbulb's dependency injection.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 
 import hikari
@@ -18,15 +17,13 @@ from librebots.kit.bot import BotInfo
 from librebots.kit.config import Config
 from librebots.kit.hub import Hub, HubError, call_hub
 from librebots.kit.i18n import Catalog
+from librebots.kit.mentions import CommandMentions
 
 __all__ = ["loader"]
 
 _LOGGER = logging.getLogger(__name__)
-# Discord fails a command that gets no answer within three seconds; the first /info can wait for both lookups.
-_COMMANDS_TIMEOUT = 1
+# Discord fails a command that gets no answer within three seconds, and the mention of /privacy may take one.
 _STATS_TIMEOUT = 1.5
-# A command keeps its id while it stays registered, so one lookup per application is enough.
-_privacy_mentions: dict[hikari.Snowflake, str] = {}
 
 loader = lightbulb.Loader()
 
@@ -47,19 +44,9 @@ class _Info(
         config: Config = lightbulb.di.INJECTED,
         catalog: Catalog = lightbulb.di.INJECTED,
         hub: Hub = lightbulb.di.INJECTED,
+        mentions: CommandMentions = lightbulb.di.INJECTED,
     ) -> None:
-        application = ctx.interaction.application_id
-        privacy = _privacy_mentions.get(application)
-        if privacy is None:
-            try:
-                async with asyncio.timeout(_COMMANDS_TIMEOUT):
-                    commands = await ctx.client.rest.fetch_application_commands(application)
-            except (hikari.HTTPError, TimeoutError) as exc:
-                _LOGGER.warning("Showing /info without a link to /privacy: %r", exc)
-            else:
-                privacy = next((f"</privacy:{command.id}>" for command in commands if command.name == "privacy"), None)
-                if privacy is not None:
-                    _privacy_mentions[application] = privacy
+        privacy = await mentions.mention("privacy")
 
         servers: int | None = None
         try:
@@ -85,7 +72,7 @@ class _Info(
         layout = ui.Container(
             ui.TextDisplay(f"### {bot.name}"),
             ui.TextDisplay(catalog.text(locale, "bot-description")),
-            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy', privacy=privacy or '/privacy')}"),
+            ui.TextDisplay(f"{meta}\n{catalog.text(locale, 'kit-info-privacy', privacy=privacy)}"),
             ui.Row(*links),
             accent_color=bot.accent_color,
         )

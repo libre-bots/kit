@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import itertools
 import logging
 from collections.abc import AsyncGenerator, Awaitable
-from http import HTTPStatus
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -17,7 +15,7 @@ import pytest
 from hub_server import serving
 from librebots.hub.v1 import stats_pb2, stats_pb2_grpc
 
-from librebots.kit import LOCALES, BotInfo, Catalog, Config, Hub
+from librebots.kit import LOCALES, BotInfo, Catalog, CommandMentions, Config, Hub
 from librebots.kit.ext import info
 
 EXTENSION = "librebots.kit.ext.info"
@@ -31,8 +29,6 @@ STARBOARD = BotInfo(
 SOURCE = ("Source code", "https://github.com/libre-bots/starboard")
 SUPPORT = ("Support", "https://example.org/support")
 POLICY = ("Privacy policy", "https://example.org/privacy")
-# Each bot gets its own application, because /info remembers the /privacy mention per application.
-APPLICATIONS = itertools.count(1500)
 PRIVACY = "Use /privacy to see, export or delete what this bot stores about you."
 
 
@@ -93,8 +89,7 @@ class InfoBot:
     def __init__(self, hub: Hub, catalog: Catalog, settings: Config) -> None:
         self.rest = create_autospec(hikari.api.RESTClient, instance=True)
         self.rest.fetch_application_commands.return_value = []
-        app: hikari.GatewayBot = create_autospec(hikari.GatewayBot, instance=True, rest=self.rest)
-        self.application = hikari.Snowflake(next(APPLICATIONS))
+        app: hikari.GatewayBot = create_autospec(hikari.GatewayBot, instance=True)
         self.client = lightbulb.client_from_app(
             app, localization_provider=catalog.localization_provider, sync_commands=False
         )
@@ -103,6 +98,7 @@ class InfoBot:
         registry.register_value(Catalog, catalog)
         registry.register_value(Hub, hub)
         registry.register_value(BotInfo, STARBOARD)
+        registry.register_value(CommandMentions, CommandMentions(self.rest))
 
     async def __aenter__(self) -> Self:
         await self.client.load_extensions(EXTENSION)
@@ -124,7 +120,6 @@ class InfoBot:
         interaction.options = []
         interaction.registered_guild_id = None
         interaction.locale = locale
-        interaction.application_id = self.application
         response: AsyncMock = interaction.create_initial_response
         await self.client.handle_interaction_create(interaction)
 
@@ -202,44 +197,13 @@ async def test_answers_in_the_language_of_the_caller(stats: tuple[Hub, FakeStats
     assert [label for label, _ in buttons] == ["Quellcode", "Datenschutzerklärung"]
 
 
-def command(name: str, command_id: int) -> hikari.SlashCommand:
-    found = create_autospec(hikari.SlashCommand, instance=True)
-    found.name = name
-    found.id = hikari.Snowflake(command_id)
-    return found
+async def test_links_privacy_as_a_command_mention(stats: tuple[Hub, FakeStats], catalog: Catalog) -> None:
+    privacy = create_autospec(hikari.SlashCommand, instance=True)
+    privacy.name = "privacy"
+    privacy.id = hikari.Snowflake(1502)
 
-
-async def test_links_privacy_to_the_registered_command_and_looks_it_up_once(
-    stats: tuple[Hub, FakeStats], catalog: Catalog
-) -> None:
     async with InfoBot(stats[0], catalog, config()) as bot:
-        bot.rest.fetch_application_commands.return_value = [command("info", 1501), command("privacy", 1502)]
-        _, first, _ = await bot.info()
-        _, second, _ = await bot.info(hikari.Locale.DE)
+        bot.rest.fetch_application_commands.return_value = [privacy]
+        _, texts, _ = await bot.info()
 
-    bot.rest.fetch_application_commands.assert_awaited_once_with(bot.application)
-    assert first[2].endswith("\nUse </privacy:1502> to see, export or delete what this bot stores about you.")
-    assert second[2].endswith(
-        "\nMit </privacy:1502> siehst, exportierst oder löschst du, was dieser Bot über dich speichert."
-    )
-
-
-async def test_names_privacy_as_text_while_discord_cannot_be_asked(
-    stats: tuple[Hub, FakeStats], catalog: Catalog, caplog: pytest.LogCaptureFixture
-) -> None:
-    async with InfoBot(stats[0], catalog, config()) as bot:
-        bot.rest.fetch_application_commands.side_effect = hikari.InternalServerError(
-            url="https://discord.com/api/v10/applications/1500/commands",
-            status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            headers={},
-            raw_body=b"",
-        )
-        with caplog.at_level(logging.WARNING, logger=info.__name__):
-            _, failed, _ = await bot.info()
-        bot.rest.fetch_application_commands.side_effect = None
-        bot.rest.fetch_application_commands.return_value = [command("privacy", 1502)]
-        _, retried, _ = await bot.info()
-
-    assert failed[2].endswith(f"\n{PRIVACY}")
-    assert "without a link to /privacy" in caplog.text
-    assert retried[2].endswith("\nUse </privacy:1502> to see, export or delete what this bot stores about you.")
+    assert texts[2].endswith("\nUse </privacy:1502> to see, export or delete what this bot stores about you.")

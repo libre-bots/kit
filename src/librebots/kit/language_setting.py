@@ -67,6 +67,8 @@ class LanguageSetting(
         guild_id = ctx.guild_id
         if guild_id is None:
             raise RuntimeError("/settings language works only in servers; make the bot's /settings group guild-only")
+        # Discord fails a command that gets no answer within three seconds, and the hub may take longer.
+        await ctx.defer(ephemeral=True)
         locale = ctx.interaction.locale
         known = _languages_by_name(catalog)
 

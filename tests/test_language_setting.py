@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 from types import TracebackType
 from typing import Self
-from unittest.mock import AsyncMock, create_autospec
+from unittest.mock import AsyncMock, NonCallableMagicMock, create_autospec
 
 import hikari
 import lightbulb
@@ -95,16 +96,24 @@ class SettingsBot:
         interaction.guild_id = hikari.Snowflake(GUILD)
         interaction.guild_locale = guild_locale
         interaction.locale = locale
-        response: AsyncMock = interaction.create_initial_response
+        self.interaction: NonCallableMagicMock = interaction
         await self.client.handle_interaction_create(interaction)
 
-        call = response.await_args
+        assert self.deferred_ephemerally()
+        follow_up: AsyncMock = interaction.execute
+        call = follow_up.await_args
         assert call is not None
+        assert follow_up.await_count == 1
         assert call.kwargs["flags"] == hikari.MessageFlag.EPHEMERAL
         (container,) = call.kwargs["components"]
         payload, _ = container.build()
         texts = [child["content"] for child in payload["components"]]
         return payload["accent_color"], texts
+
+    def deferred_ephemerally(self) -> bool:
+        response: AsyncMock = self.interaction.create_initial_response
+        sent = [(call.args[0], call.kwargs["flags"]) for call in response.await_args_list]
+        return sent == [(hikari.ResponseType.DEFERRED_MESSAGE_CREATE, hikari.MessageFlag.EPHEMERAL)]
 
     async def offered(self, typed: str) -> list[tuple[str, str | int | float]]:
         focused = hikari.AutocompleteInteractionOption(
@@ -136,6 +145,20 @@ async def test_shows_the_current_language(guilds: tuple[Hub, FakeGuilds], catalo
         shown = await bot.settings_language()
 
     assert shown == (hikari.Color(0xEF9F27), ["### Language", "LibreStarboard writes in Deutsch on this server."])
+
+
+async def test_defers_before_asking_the_hub(guilds: tuple[Hub, FakeGuilds], catalog: Catalog) -> None:
+    guilds[1].locales[GUILD] = "de"
+    guilds[1].hold_next_lookup = release = asyncio.Event()
+
+    async with SettingsBot(guilds[0], catalog) as bot:
+        answering = asyncio.create_task(bot.settings_language())
+        await guilds[1].lookup_held.wait()
+        deferred_while_the_hub_answers = bot.deferred_ephemerally()
+        release.set()
+        await answering
+
+    assert deferred_while_the_hub_answers
 
 
 async def test_changes_the_language(guilds: tuple[Hub, FakeGuilds], catalog: Catalog) -> None:

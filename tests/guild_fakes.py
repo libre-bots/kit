@@ -55,7 +55,10 @@ class FakeGuilds(guilds_pb2_grpc.GuildServiceServicer):
         await self._check("joined", context)
         self.log.append(f"joined {request.guild_id}")
         self.joined.append(request)
-        return guilds_pb2.GuildJoinedResponse(settings=guilds_pb2.GuildSettings(guild_id=request.guild_id, locale="de"))
+        settings = guilds_pb2.GuildSettings(
+            guild_id=request.guild_id, locale=self.locales.setdefault(request.guild_id, "de")
+        )
+        return guilds_pb2.GuildJoinedResponse(settings=settings)
 
     async def GuildLeft(
         self,

@@ -14,8 +14,7 @@ from librebots.kit import GuildReporter, Hub, HubError, SyncResult
 
 @pytest.fixture
 async def hub() -> AsyncGenerator[tuple[Hub, FakeGuilds]]:
-    # The fake answers only the calls guild reporting makes.
-    fake = FakeGuilds()  # pyright: ignore[reportAbstractUsage]
+    fake = FakeGuilds()
     async with serving(lambda server: guilds_pb2_grpc.add_GuildServiceServicer_to_server(fake, server)) as hub:
         yield hub, fake
 

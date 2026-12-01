@@ -56,3 +56,17 @@ kit-privacy-unconfirmed = I could not reach my data to finish this, so I cannot 
 kit-privacy-not-deleted =
     .title = Nothing was deleted
 kit-privacy-cancel = Cancel
+
+kit-cmd-language =
+    .name = language
+    .description = Choose the language this bot writes in on this server
+kit-cmd-language-option =
+    .name = language
+    .description = The language; leave it out to see the current one
+kit-language-name = English
+kit-language-current = { $bot } writes in { $language } on this server.
+    .title = Language
+kit-language-changed = { $bot } now writes in { $language } on this server.
+    .title = Language changed
+kit-language-unknown = { $bot } can't write in that language. It can write in: { $languages }.
+    .title = Language not available

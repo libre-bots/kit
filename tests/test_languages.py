@@ -3,13 +3,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from unittest.mock import DEFAULT, create_autospec
 
 import grpc
+import msgspec
 import pytest
 from guild_fakes import FakeGuilds, WatchFeed, on_shard
 from hub_server import serving
 from librebots.hub.v1 import guilds_pb2_grpc
 from librebots.hub.v1.guilds_pb2 import GuildSettings
+from librebots.hub.v1.guilds_pb2_grpc import GuildServiceStub
 
 from librebots.kit import GuildLanguages, HubRequestError
 
@@ -147,6 +150,26 @@ async def test_lookups_ask_the_hub_while_the_watch_is_down(
     assert "UNAVAILABLE" in caplog.text
     fake.send_watch_headers.set()
     await wait_until(lambda: kept(languages, fake, GUILD))
+
+
+async def test_the_watch_goes_on_after_an_unexpected_error(caplog: pytest.LogCaptureFixture) -> None:
+    fake, error = FakeGuilds(), RuntimeError("a bug")
+
+    with caplog.at_level(logging.WARNING, logger="librebots.kit"):
+        async with serving(lambda server: guilds_pb2_grpc.add_GuildServiceServicer_to_server(fake, server)) as hub:
+            guilds = GuildServiceStub(hub.channel)
+            guilds.WatchGuildSettings = create_autospec(
+                guilds.WatchGuildSettings, wraps=guilds.WatchGuildSettings, side_effect=[error, DEFAULT]
+            )
+            languages = GuildLanguages(msgspec.structs.replace(hub, guilds=guilds), retry_after=0)
+            try:
+                await start_watching(languages, fake)
+            finally:
+                await languages.close()
+
+    [record] = [record for record in caplog.records if record.name == "librebots.kit.languages"]
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None and record.exc_info[1] is error
 
 
 async def test_a_lookup_does_not_overwrite_a_newer_change(hub: tuple[GuildLanguages, FakeGuilds]) -> None:

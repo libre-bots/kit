@@ -98,26 +98,26 @@ class GuildLanguages:
         return self._connection, self._changes.get(guild_id, 0)
 
     async def _watch(self, request: WatchGuildSettingsRequest) -> None:
+        retrying = f"lookups ask the hub until it is back, trying again in {self._retry_after:g} seconds"
         while True:
             self._connection += 1
-            call = self._hub.guilds.WatchGuildSettings(request)
             try:
-                await call.initial_metadata()
-                self._live = True
-                async for response in call:
-                    guild_id = response.settings.guild_id
-                    self._changes[guild_id] = self._changes.get(guild_id, 0) + 1
-                    self._locales[guild_id] = response.settings.locale
-                outcome = "ended"
+                call = self._hub.guilds.WatchGuildSettings(request)
+                try:
+                    await call.initial_metadata()
+                    self._live = True
+                    async for response in call:
+                        guild_id = response.settings.guild_id
+                        self._changes[guild_id] = self._changes.get(guild_id, 0) + 1
+                        self._locales[guild_id] = response.settings.locale
+                finally:
+                    call.cancel()
+                _LOGGER.warning("WatchGuildSettings ended; %s", retrying)
             except grpc.aio.AioRpcError as exc:
-                outcome = f"failed with {exc.code().name}: {exc.details()}"
+                _LOGGER.warning("WatchGuildSettings failed with %s: %s; %s", exc.code().name, exc.details(), retrying)
+            except Exception:
+                _LOGGER.exception("WatchGuildSettings broke; %s", retrying)
             finally:
                 self._live = False
                 self._locales.clear()
-                call.cancel()
-            _LOGGER.warning(
-                "WatchGuildSettings %s; lookups ask the hub until it is back, trying again in %g seconds",
-                outcome,
-                self._retry_after,
-            )
             await asyncio.sleep(self._retry_after)

@@ -1,6 +1,7 @@
 """`/settings language`: shows or changes the language the bot writes in on a server.
 
-A bot adds it to its own `/settings` group, which must be guild-only, with `settings.register(LanguageSetting)`. Needs
+A bot adds it to its own `/settings` group, which must be guild-only, with `settings.register(LanguageSetting)`. The
+group's `default_member_permissions` decide who may use it, as the command checks no permission itself. Needs
 `GuildLanguages`, `GuildReporter`, `BotInfo`, `hikari.GatewayBot` and a `Catalog` with kit's texts in lightbulb's
 dependency injection.
 """
@@ -71,17 +72,19 @@ class LanguageSetting(
         await ctx.defer(ephemeral=True)
         locale = ctx.interaction.locale
         known = _languages_by_name(catalog)
+        typed = (self.language or "").casefold()
+        chosen = next((code for name, code in known if typed in {name.casefold(), code.casefold()}), None)
 
         if self.language is None:
             stored = await languages.locale(guild_id)
             key, accent = "kit-language-current", bot.accent_color
             text = catalog.text(locale, key, bot=bot.name, language=catalog.text(stored, "kit-language-name"))
-        elif self.language not in {code for _, code in known}:
+        elif chosen is None:
             key, accent = "kit-language-unknown", _RED
             text = catalog.text(locale, key, bot=bot.name, languages=", ".join(name for name, _ in known))
         else:
             try:
-                await languages.set_locale(guild_id, self.language)
+                await languages.set_locale(guild_id, chosen)
             except HubRequestError as exc:
                 if exc.reason != "REASON_GUILD_NOT_REGISTERED":
                     raise
@@ -92,9 +95,9 @@ class LanguageSetting(
                 else:
                     preferred_locale, member_count = str(guild.preferred_locale), guild.member_count
                 await reporter.joined(guild_id, preferred_locale=preferred_locale, member_count=member_count)
-                await languages.set_locale(guild_id, self.language)
+                await languages.set_locale(guild_id, chosen)
             key, accent = "kit-language-changed", bot.accent_color
-            text = catalog.text(locale, key, bot=bot.name, language=catalog.text(self.language, "kit-language-name"))
+            text = catalog.text(locale, key, bot=bot.name, language=catalog.text(chosen, "kit-language-name"))
 
         layout = ui.Container(
             ui.TextDisplay(f"### {catalog.text(locale, f'{key}.title')}"),

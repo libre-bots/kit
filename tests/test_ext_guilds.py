@@ -22,8 +22,7 @@ type Listener[E: hikari.Event] = Callable[[E], Awaitable[None]]
 
 @pytest.fixture
 async def running() -> AsyncGenerator[tuple[hikari.GatewayBot, lightbulb.Client, FakeGuilds]]:
-    # The fake answers only the calls guild reporting makes.
-    fake = FakeGuilds()  # pyright: ignore[reportAbstractUsage]
+    fake = FakeGuilds()
     async with serving(lambda server: guilds_pb2_grpc.add_GuildServiceServicer_to_server(fake, server)) as hub:
         bot = hikari.GatewayBot("MTIzNDU2Nzg5MDEyMzQ1Njc4.x.y", banner=None)
         client = lightbulb.client_from_app(bot)

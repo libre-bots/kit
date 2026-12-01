@@ -23,10 +23,11 @@ _DEFAULT_LOCALE = "en-US"
 class GuildLanguages:
     """Reads and changes each guild's language for the bot's public messages.
 
-    Call `start` with the shards of this process to keep languages between lookups: while the hub's stream of changes
-    for those shards is connected, a guild's language is asked once and then kept current; while it is not, every
-    lookup asks the hub. A lost stream is followed again after `retry_after` seconds. Every other call to the hub
-    gives up after `timeout` seconds.
+    Call `start` once the shards are up, for example with `bot.shards.keys()` and `bot.shard_count`, to keep languages
+    between lookups, and `close` before closing the hub. While the hub's stream of changes for those shards is
+    connected, a guild's language is asked once and then kept current; while it is not, every lookup asks the hub. A
+    lost stream is followed again after `retry_after` seconds. Every other call to the hub gives up after `timeout`
+    seconds.
     """
 
     def __init__(self, hub: Hub, *, timeout: float = 30, retry_after: float = 5) -> None:

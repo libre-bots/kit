@@ -153,7 +153,8 @@ async def test_defers_before_asking_the_hub(guilds: tuple[Hub, FakeGuilds], cata
 
     async with SettingsBot(guilds[0], catalog) as bot:
         answering = asyncio.create_task(bot.settings_language())
-        await guilds[1].lookup_held.wait()
+        async with asyncio.timeout(5):
+            await guilds[1].lookup_held.wait()
         deferred_while_the_hub_answers = bot.deferred_ephemerally()
         release.set()
         await answering
@@ -172,6 +173,19 @@ async def test_changes_the_language(guilds: tuple[Hub, FakeGuilds], catalog: Cat
         hikari.Color(0xEF9F27),
         ["### Language changed", "LibreStarboard now writes in Deutsch on this server."],
     )
+
+
+@pytest.mark.parametrize("typed", ["Deutsch", "deutsch", "DE"])
+async def test_takes_a_language_by_name_or_code_in_any_case(
+    guilds: tuple[Hub, FakeGuilds], catalog: Catalog, typed: str
+) -> None:
+    guilds[1].locales[GUILD] = "en-US"
+
+    async with SettingsBot(guilds[0], catalog) as bot:
+        _, texts = await bot.settings_language(typed)
+
+    assert guilds[1].locales[GUILD] == "de"
+    assert texts == ["### Language changed", "LibreStarboard now writes in Deutsch on this server."]
 
 
 async def test_an_unknown_language_is_refused(guilds: tuple[Hub, FakeGuilds], catalog: Catalog) -> None:

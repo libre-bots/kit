@@ -6,9 +6,10 @@ __all__ = ["BotInfo"]
 
 
 class BotInfo(msgspec.Struct, frozen=True, kw_only=True):
-    """What `/info` shows about the bot. Its one-line description is the text `bot-description` in the bot's files.
+    """What kit's commands, such as `/info`, show about the bot.
 
-    `hub_name` is the bot's name in the hub's `HUB_BOT_TOKENS`, such as `"starboard"`.
+    Its one-line description is the text `bot-description` in the bot's files. `hub_name` is the bot's name in the
+    hub's `HUB_BOT_TOKENS`, such as `"starboard"`.
     """
 
     name: str

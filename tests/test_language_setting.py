@@ -13,7 +13,16 @@ from guild_fakes import FakeGuilds, on_shard
 from hub_server import serving
 from librebots.hub.v1 import guilds_pb2_grpc
 
-from librebots.kit import LOCALES, BotInfo, Catalog, GuildLanguages, GuildReporter, Hub, LanguageSetting
+from librebots.kit import (
+    LOCALES,
+    BotInfo,
+    Catalog,
+    GuildLanguages,
+    GuildReporter,
+    Hub,
+    HubRequestError,
+    LanguageSetting,
+)
 
 GUILD = on_shard(0)
 STARBOARD = BotInfo(
@@ -70,13 +79,9 @@ class SettingsBot:
         guild.member_count = member_count
         self.cache.get_guild.side_effect = {GUILD: guild}.get
 
-    async def settings_language(
-        self,
-        language: str | None = None,
-        *,
-        locale: hikari.Locale = hikari.Locale.EN_US,
-        guild_locale: hikari.Locale | None = None,
-    ) -> tuple[hikari.Color, list[str]]:
+    async def run_settings_language(
+        self, language: str | None = None, *, locale: hikari.Locale = hikari.Locale.EN_US
+    ) -> None:
         given: list[hikari.CommandInteractionOption] = []
         if language is not None:
             given.append(
@@ -94,13 +99,16 @@ class SettingsBot:
         ]
         interaction.registered_guild_id = None
         interaction.guild_id = hikari.Snowflake(GUILD)
-        interaction.guild_locale = guild_locale
         interaction.locale = locale
         self.interaction: NonCallableMagicMock = interaction
         await self.client.handle_interaction_create(interaction)
 
+    async def settings_language(
+        self, language: str | None = None, *, locale: hikari.Locale = hikari.Locale.EN_US
+    ) -> tuple[hikari.Color, list[str]]:
+        await self.run_settings_language(language, locale=locale)
         assert self.deferred_ephemerally()
-        follow_up: AsyncMock = interaction.execute
+        follow_up: AsyncMock = self.interaction.execute
         call = follow_up.await_args
         assert call is not None
         assert follow_up.await_count == 1
@@ -204,20 +212,35 @@ async def test_an_unknown_language_is_refused(guilds: tuple[Hub, FakeGuilds], ca
     )
 
 
-@pytest.mark.parametrize("cached", [True, False], ids=["guild in the cache", "guild not in the cache"])
 async def test_an_unregistered_guild_is_reported_and_tried_again(
-    guilds: tuple[Hub, FakeGuilds], catalog: Catalog, cached: bool
+    guilds: tuple[Hub, FakeGuilds], catalog: Catalog
 ) -> None:
     async with SettingsBot(guilds[0], catalog) as bot:
-        if cached:
-            bot.cache_guild(preferred_locale=hikari.Locale.DE, member_count=42)
-        shown = await bot.settings_language("en-US", guild_locale=hikari.Locale.FR)
+        bot.cache_guild(preferred_locale=hikari.Locale.DE, member_count=42)
+        shown = await bot.settings_language("en-US")
 
     (request,) = guilds[1].joined
-    reported = (request.guild_id, request.preferred_locale, request.member_count)
-    assert reported == ((GUILD, "de", 42) if cached else (GUILD, "fr", 0))
+    assert (request.guild_id, request.preferred_locale, request.member_count) == (GUILD, "de", 42)
     assert guilds[1].locales == {GUILD: "en-US"}
     assert shown[1] == ["### Language changed", "LibreStarboard now writes in English on this server."]
+
+
+async def test_a_guild_missing_from_the_cache_is_not_reported(guilds: tuple[Hub, FakeGuilds], catalog: Catalog) -> None:
+    failures: list[Exception] = []
+
+    async def keep_failures(exc: lightbulb.exceptions.ExecutionPipelineFailedException) -> bool:
+        failures.extend(exc.causes)
+        return True
+
+    async with SettingsBot(guilds[0], catalog) as bot:
+        bot.client.error_handler(keep_failures)
+        await bot.run_settings_language("en-US")
+
+    assert guilds[1].joined == []
+    assert guilds[1].locales == {}
+    (failure,) = failures
+    assert isinstance(failure, HubRequestError)
+    assert failure.reason == "REASON_GUILD_NOT_REGISTERED"
 
 
 async def test_offers_the_bot_languages(guilds: tuple[Hub, FakeGuilds], catalog: Catalog) -> None:

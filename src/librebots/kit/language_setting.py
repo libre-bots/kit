@@ -86,15 +86,13 @@ class LanguageSetting(
             try:
                 await languages.set_locale(guild_id, chosen)
             except HubRequestError as exc:
-                if exc.reason != "REASON_GUILD_NOT_REGISTERED":
-                    raise
-                # A guild the bot joined while the hub was down stays unknown to the hub until the next sync.
+                # A guild the bot is in, joined while the hub was down, stays unknown to the hub until the next sync.
                 guild = app.cache.get_guild(guild_id)
-                if guild is None:
-                    preferred_locale, member_count = str(ctx.interaction.guild_locale or "en-US"), None
-                else:
-                    preferred_locale, member_count = str(guild.preferred_locale), guild.member_count
-                await reporter.joined(guild_id, preferred_locale=preferred_locale, member_count=member_count)
+                if exc.reason != "REASON_GUILD_NOT_REGISTERED" or guild is None:
+                    raise
+                await reporter.joined(
+                    guild_id, preferred_locale=str(guild.preferred_locale), member_count=guild.member_count
+                )
                 await languages.set_locale(guild_id, chosen)
             key, accent = "kit-language-changed", bot.accent_color
             text = catalog.text(locale, key, bot=bot.name, language=catalog.text(chosen, "kit-language-name"))

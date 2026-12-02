@@ -261,3 +261,11 @@ async def test_answers_in_the_caller_language(guilds: tuple[Hub, FakeGuilds], ca
         _, texts = await bot.settings_language(locale=hikari.Locale.DE)
 
     assert texts == ["### Sprache", "Auf diesem Server schreibt LibreStarboard auf Deutsch."]
+
+
+async def test_is_named_in_german(catalog: Catalog) -> None:
+    builder = await LanguageSetting.as_command_builder(hikari.Locale.EN_US, catalog.localization_provider)
+
+    assert isinstance(builder, hikari.api.SlashCommandBuilder)
+    assert builder.name_localizations[hikari.Locale.DE] == "sprache"
+    assert [option.name_localizations[hikari.Locale.DE] for option in builder.options] == ["sprache"]

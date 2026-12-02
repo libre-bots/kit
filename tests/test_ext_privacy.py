@@ -426,3 +426,9 @@ async def test_continues_pending_deletions_after_the_start(hub: tuple[Hub, FakeP
     await bot.stop()
 
     assert f"delete user {USER}" in hub[1].log
+
+
+def test_is_named_datenschutz_in_german() -> None:
+    names = Catalog.load(LOCALES).localization_provider("kit-cmd-privacy.name")
+
+    assert names[hikari.Locale.DE] == "datenschutz"

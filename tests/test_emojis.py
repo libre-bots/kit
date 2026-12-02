@@ -54,6 +54,13 @@ def folder(tmp_path: Path) -> Path:
     return emojis
 
 
+def uploads(rest: NonCallableMagicMock) -> list[tuple[hikari.Snowflake, str, str, bytes]]:
+    return [
+        (call.args[0], call.args[1], call.args[2].filename, call.args[2].data)
+        for call in rest.create_application_emoji.await_args_list
+    ]
+
+
 async def test_the_first_sync_uploads_every_file(folder: Path) -> None:
     rest = discord()
     emojis = ApplicationEmojis(rest)
@@ -61,9 +68,9 @@ async def test_the_first_sync_uploads_every_file(folder: Path) -> None:
     await emojis.sync(APPLICATION, folder)
 
     rest.fetch_application_emojis.assert_awaited_once_with(APPLICATION)
-    assert [call.args for call in rest.create_application_emoji.await_args_list] == [
-        (APPLICATION, HEART, folder / "heart.png"),
-        (APPLICATION, STAR, folder / "star.png"),
+    assert uploads(rest) == [
+        (APPLICATION, HEART, "heart.png", b"heart"),
+        (APPLICATION, STAR, "star.png", b"star"),
     ]
     rest.delete_application_emoji.assert_not_awaited()
     assert emojis.markup("star") == f"<:{STAR}:2001>"
@@ -86,7 +93,7 @@ async def test_a_changed_file_is_created_under_its_new_name_before_the_old_one_i
 
     await emojis.sync(APPLICATION, folder)
 
-    rest.create_application_emoji.assert_awaited_once_with(APPLICATION, REDRAWN_STAR, folder / "star.png")
+    assert uploads(rest) == [(APPLICATION, REDRAWN_STAR, "star.png", b"star, redrawn")]
     rest.delete_application_emoji.assert_awaited_once_with(APPLICATION, old_star)
     assert [name for name, _, _ in rest.mock_calls] == [
         "fetch_application_emojis",
@@ -94,6 +101,20 @@ async def test_a_changed_file_is_created_under_its_new_name_before_the_old_one_i
         "delete_application_emoji",
     ]
     assert emojis.markup("star") == f"<:{REDRAWN_STAR}:2000>"
+
+
+async def test_a_sync_uploads_the_bytes_it_named_the_emoji_after(folder: Path) -> None:
+    rest = discord()
+
+    def redraw_the_star(application: hikari.Snowflake) -> list[hikari.KnownCustomEmoji]:
+        (folder / "star.png").write_bytes(b"star, redrawn")
+        return []
+
+    rest.fetch_application_emojis.side_effect = redraw_the_star
+
+    await ApplicationEmojis(rest).sync(APPLICATION, folder)
+
+    assert (APPLICATION, STAR, "star.png", b"star") in uploads(rest)
 
 
 async def test_a_sync_deletes_every_emoji_the_folder_does_not_hold(folder: Path) -> None:

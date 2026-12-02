@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import re
@@ -41,10 +42,10 @@ class ApplicationEmojis:
         256 KiB with stems of 2 to 23 of `a-z`, `0-9` and `_`, and `hikari.HTTPError` if Discord fails. A sync that
         stops midway leaves extra emojis, never missing ones; the next sync removes them.
         """
-        wanted = {
-            f"{stem}_{hashlib.sha256(path.read_bytes()).hexdigest()[:8]}": path
-            for stem, path in _emoji_files_by_stem(folder).items()
-        }
+        wanted: dict[str, hikari.Bytes] = {}
+        for stem, path in (await asyncio.to_thread(_emoji_files_by_stem, folder)).items():
+            data = await asyncio.to_thread(path.read_bytes)
+            wanted[f"{stem}_{hashlib.sha256(data).hexdigest()[:8]}"] = hikari.Bytes(data, path.name)
         kept: dict[str, hikari.KnownCustomEmoji] = {}
         stale: list[hikari.KnownCustomEmoji] = []
         for emoji in await self._rest.fetch_application_emojis(application):
@@ -53,9 +54,9 @@ class ApplicationEmojis:
             else:
                 stale.append(emoji)
         created: list[hikari.KnownCustomEmoji] = []
-        for name, path in wanted.items():
+        for name, image in wanted.items():
             if name not in kept:
-                created.append(await self._rest.create_application_emoji(application, name, path))
+                created.append(await self._rest.create_application_emoji(application, name, image))
         for emoji in stale:
             await self._rest.delete_application_emoji(application, emoji)
         self._emojis = _index_by_stem([*kept.values(), *created])
@@ -74,7 +75,9 @@ class ApplicationEmojis:
         Given the folder, logs a warning naming its files the application has no emoji for. Raises `hikari.HTTPError`
         when Discord cannot be asked, keeping the emojis known so far, and `EmojiFolderError` as `sync` does.
         """
-        stems: frozenset[str] = frozenset() if folder is None else frozenset(_emoji_files_by_stem(folder))
+        stems: frozenset[str] = (
+            frozenset() if folder is None else frozenset(await asyncio.to_thread(_emoji_files_by_stem, folder))
+        )
         self._emojis = _index_by_stem(await self._rest.fetch_application_emojis(application))
         if missing := sorted(stems - self._emojis.keys()):
             _LOGGER.warning(

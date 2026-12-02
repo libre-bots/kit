@@ -16,7 +16,7 @@ kit-info-support = Support
 kit-info-privacy-policy = Datenschutzerklärung
 
 kit-cmd-privacy =
-    .name = privacy
+    .name = datenschutz
     .description = Sieh dir an, was dieser Bot über dich speichert, exportiere oder lösche es
 kit-privacy-overview = { $operator } (`{ $contact }`) betreibt diese Instanz von { $bot }.
     .title = Deine Daten
@@ -48,7 +48,7 @@ kit-privacy-server = Damit löschst du alles, was { $bot } über diesen Server s
 kit-privacy-server-deleted = { $bot } hat gelöscht:
     .title = Serverdaten gelöscht
     .nothing = { $bot } hatte über diesen Server nichts gespeichert.
-kit-privacy-unconfirmed = Ich konnte meine Daten nicht erreichen, um das abzuschließen, und weiß deshalb nicht, ob gelöscht wurde. Prüfe es in einer Minute mit /privacy.
+kit-privacy-unconfirmed = Ich konnte meine Daten nicht erreichen, um das abzuschließen, und weiß deshalb nicht, ob gelöscht wurde. Prüfe es in einer Minute mit /datenschutz.
     .title = Löschung nicht bestätigt
 kit-privacy-not-deleted =
     .title = Nichts gelöscht

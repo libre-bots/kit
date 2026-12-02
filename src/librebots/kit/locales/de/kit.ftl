@@ -55,10 +55,10 @@ kit-privacy-not-deleted =
 kit-privacy-cancel = Abbrechen
 
 kit-cmd-language =
-    .name = language
+    .name = sprache
     .description = Wähle, in welcher Sprache dieser Bot auf diesem Server schreibt
 kit-cmd-language-option =
-    .name = language
+    .name = sprache
     .description = Die Sprache; lass sie weg, um die aktuelle zu sehen
 kit-language-name = Deutsch
 kit-language-current = Auf diesem Server schreibt { $bot } auf { $language }.

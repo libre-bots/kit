@@ -70,3 +70,9 @@ kit-language-changed = { $bot } now writes in { $language } on this server.
     .title = Language changed
 kit-language-unknown = { $bot } can't write in that language. It can write in: { $languages }.
     .title = Language not available
+
+kit-presence-servers = In { $servers ->
+        [one] { $servers } server
+       *[other] { $servers } servers
+    }
+kit-presence-version = v{ $version }

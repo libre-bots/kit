@@ -29,7 +29,7 @@ _INTERVAL = 60
 _CUSTOM_STATUS = "Custom Status"
 
 loader = lightbulb.Loader()
-_rotations: dict[hikari.GatewayBot, asyncio.Task[None]] = {}
+_rotations: dict[lightbulb.Client, asyncio.Task[None]] = {}
 
 
 async def rotate_presence(
@@ -76,17 +76,35 @@ async def rotate_presence(
 @loader.listener(hikari.StartedEvent)
 async def _start_rotating_presence(
     _: hikari.StartedEvent,
+    client: lightbulb.Client = lightbulb.di.INJECTED,
     bot: hikari.GatewayBot = lightbulb.di.INJECTED,
     info: BotInfo = lightbulb.di.INJECTED,
     hub: Hub = lightbulb.di.INJECTED,
     catalog: Catalog = lightbulb.di.INJECTED,
 ) -> None:
-    _rotations[bot] = asyncio.create_task(rotate_presence(bot, info, hub, catalog), name="rotate the bot's presence")
+    if (running := _rotations.get(client)) is not None and not running.done():
+        return
+    _rotations[client] = asyncio.create_task(rotate_presence(bot, info, hub, catalog), name="rotate the bot's presence")
 
 
 @loader.listener(hikari.StoppingEvent)
-async def _stop_rotating_presence(_: hikari.StoppingEvent, bot: hikari.GatewayBot = lightbulb.di.INJECTED) -> None:
-    task = _rotations.pop(bot, None)
+async def _stop_rotating_presence(_: hikari.StoppingEvent, client: lightbulb.Client = lightbulb.di.INJECTED) -> None:
+    await _cancel_rotation(client)
+
+
+class _RotationOnUnload(lightbulb.Loadable):
+    async def load(self, client: lightbulb.Client) -> None:
+        pass
+
+    async def unload(self, client: lightbulb.Client) -> None:
+        await _cancel_rotation(client)
+
+
+loader.add(_RotationOnUnload())
+
+
+async def _cancel_rotation(client: lightbulb.Client) -> None:
+    task = _rotations.pop(client, None)
     if task is not None:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

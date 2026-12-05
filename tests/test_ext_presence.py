@@ -191,3 +191,27 @@ async def test_starts_with_the_bot_and_stops_quietly(
     assert task.cancelled()
     assert shown(update) == [SERVERS]
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+async def test_starts_one_rotation_only_and_stops_it_when_unloaded(
+    stats: tuple[Hub, FakeStats], catalog: Catalog
+) -> None:
+    mock = create_autospec(hikari.GatewayBot, instance=True)
+    events = mock.event_manager = hikari.impl.EventManagerImpl(
+        hikari.impl.EntityFactoryImpl(mock), hikari.impl.EventFactoryImpl(mock), hikari.Intents.NONE
+    )
+    app: hikari.GatewayBot = mock
+    client = lightbulb.client_from_app(app, sync_commands=False)
+    registry = client.di.registry_for(lightbulb.di.Contexts.DEFAULT)
+    registry.register_value(BotInfo, STARBOARD)
+    registry.register_value(Hub, stats[0])
+    registry.register_value(Catalog, catalog)
+    await client.load_extensions(EXTENSION)
+
+    await events.dispatch(hikari.StartedEvent(app=app), return_tasks=True)
+    await events.dispatch(hikari.StartedEvent(app=app), return_tasks=True)
+    rotations = [task for task in asyncio.all_tasks() if task.get_name() == "rotate the bot's presence"]
+    await client.unload_extensions(EXTENSION)
+
+    assert len(rotations) == 1
+    assert rotations[0].cancelled()

@@ -41,6 +41,13 @@ bot.subscribe(hikari.StartingEvent, load_emojis)
 `emojis.markup("star")` gives the emoji for message text and `emojis.emoji("star")` the `hikari.KnownCustomEmoji` for
 buttons and select options. Without such an emoji they give `""` and `None`, so a reply still goes out.
 
+## Presence
+
+The extension `librebots.kit.ext.presence` gives the bot a custom status that changes every minute: its server count
+from the hub, such as "In 1,234 servers", its version, such as "v0.3.0", and a line of its own, the text
+`bot-presence` in the bot's files. The status is the same in every server, so it is always the English text. When the
+hub fails, the server count is left out until it answers again.
+
 ## Development
 
 You need [mise](https://mise.jdx.dev).

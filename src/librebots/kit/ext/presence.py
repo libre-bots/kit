@@ -47,17 +47,28 @@ async def rotate_presence(
     skipped at once; when a whole round is skipped, the next one starts after `interval` seconds. `sleep` waits the
     seconds it is given, `asyncio.sleep` unless a test stands in for it.
     """
+    rotation = asyncio.current_task()
     while True:
         shown = False
         for line in lines:
             try:
                 figures: Mapping[str, int | str] | None = {}
                 if line.figures is not None:
-                    async with asyncio.timeout(figures_timeout):
+                    async with asyncio.timeout(figures_timeout) as deadline:
                         figures = await line.figures()
+                    if deadline.expired():
+                        raise TimeoutError
+            except asyncio.CancelledError:
+                if rotation is not None and rotation.cancelling():
+                    raise
+                _LOGGER.warning("Skipping %s in the presence: its figures were cancelled", line.key)
+                continue
             except Exception:
                 _LOGGER.warning("Skipping %s in the presence: its figures failed", line.key, exc_info=True)
                 continue
+            # A figures callback may swallow the cancellation that stops the rotation.
+            if rotation is not None and rotation.cancelling():
+                raise asyncio.CancelledError
             if figures is None:
                 continue
             shown = True
@@ -128,7 +139,10 @@ loader.add(_RotationOnUnload())
 
 
 async def _cancel_rotation(client: lightbulb.Client) -> None:
-    task = _rotations.pop(client, None)
-    if task is not None:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    task = _rotations.get(client)
+    if task is None:
+        return
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    if _rotations.get(client) is task:
+        del _rotations[client]

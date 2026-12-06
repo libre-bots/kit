@@ -209,6 +209,60 @@ async def test_skips_a_line_whose_figures_take_too_long(rotation: Rotation) -> N
     assert shown(rotation.update) == [HINT]
 
 
+async def test_skips_figures_that_arrive_after_swallowing_the_timeout(rotation: Rotation) -> None:
+    async def late() -> dict[str, int]:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            pass
+        return {"stars": 1}
+
+    rotation.task = asyncio.create_task(
+        presence.rotate_presence(
+            rotation.bot,
+            rotation.catalog,
+            [stars_line(AsyncMock(side_effect=late)), HINT_LINE],
+            figures_timeout=0.01,
+            sleep=rotation.clock.sleep,
+        )
+    )
+
+    await rotation.clock.wake()
+
+    assert shown(rotation.update) == [HINT]
+
+
+async def test_skips_figures_cancelled_on_their_own_and_goes_on(rotation: Rotation) -> None:
+    rotation.start([stars_line(AsyncMock(side_effect=asyncio.CancelledError)), HINT_LINE])
+
+    await rotation.clock.wake(2)
+
+    assert shown(rotation.update) == [HINT, HINT]
+
+
+async def test_stops_even_when_figures_swallow_the_cancellation(rotation: Rotation) -> None:
+    waiting = asyncio.Event()
+
+    async def stubborn() -> dict[str, int]:
+        waiting.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            pass
+        return {"stars": 1}
+
+    task = rotation.start([stars_line(AsyncMock(side_effect=stubborn)), HINT_LINE])
+    async with asyncio.timeout(2):
+        await waiting.wait()
+
+    task.cancel()
+    async with asyncio.timeout(2):
+        await asyncio.gather(task, return_exceptions=True)
+
+    assert task.cancelled()
+    assert shown(rotation.update) == []
+
+
 async def test_waits_the_interval_when_every_line_is_skipped(rotation: Rotation) -> None:
     figures = AsyncMock(return_value=None)
     rotation.start([stars_line(figures)])

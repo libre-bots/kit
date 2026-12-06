@@ -43,10 +43,48 @@ buttons and select options. Without such an emoji they give `""` and `None`, so 
 
 ## Presence
 
-The extension `librebots.kit.ext.presence` gives the bot a custom status that changes every minute: its server count
-from the hub, such as "In 1,234 servers", its version, such as "v0.3.0", and a line of its own, the text
-`bot-presence` in the bot's files. The status is the same in every server, so it is always the English text. When the
-hub fails, the server count is left out until it answers again.
+The extension `librebots.kit.ext.presence` gives the bot a status that changes every minute. Each line is a normal
+activity, so Discord writes "Playing", "Watching", "Listening to" or "Competing in" before its text. kit shows two lines
+first, "Watching over 1,234 servers" with the server count from the hub and "Playing on v0.6.0" with the bot's
+version, and then the bot's own lines in order. The status is the same in every server, so it is always the English
+(`en-US`) text.
+
+A `PresenceLine` names its activity (`PLAYING`, `WATCHING`, `LISTENING` or `COMPETING`; `STREAMING` and `CUSTOM` raise
+`ValueError`) and the key of its text. A line with live figures also gets `figures`, an async function that returns the
+text's Fluent arguments when the line comes up, or `None` when it has none. Such a line is skipped for that round and
+the next line shows at once; an exception from `figures` is logged and skips the line too, and so does a hub that fails
+or does not know the bot for the server count. When every line is skipped, the rotation tries again a minute later.
+
+The bot registers its lines as `Presence` for lightbulb's dependency injection, next to `BotInfo`, `Hub` and `Catalog`:
+
+```python
+async def count_stars() -> dict[str, int] | None:
+    try:
+        return {"stars": await board.count_starred()}
+    except HubError:
+        return None
+
+
+registry.register_value(
+    Presence,
+    Presence(
+        lines=(
+            PresenceLine(activity=hikari.ActivityType.WATCHING, key="bot-presence-stars", figures=count_stars),
+            PresenceLine(activity=hikari.ActivityType.LISTENING, key="bot-presence-reactions"),
+        )
+    ),
+)
+```
+
+```ftl
+bot-presence-stars = { $stars ->
+        [one] { $stars } starred message
+       *[other] { $stars } starred messages
+    }
+bot-presence-reactions = star reactions
+```
+
+A bot without lines of its own registers `Presence(lines=())`.
 
 ## Development
 

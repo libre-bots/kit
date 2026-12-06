@@ -9,6 +9,7 @@ from librebots.kit.i18n import LOCALES, Catalog, CatalogError
 from librebots.kit.language_setting import LanguageSetting
 from librebots.kit.languages import GuildLanguages
 from librebots.kit.mentions import CommandMentions
+from librebots.kit.presence import Presence, PresenceLine
 from librebots.kit.privacy import Privacy
 
 __all__ = [
@@ -28,6 +29,8 @@ __all__ = [
     "HubRequestError",
     "HubUnavailableError",
     "LanguageSetting",
+    "Presence",
+    "PresenceLine",
     "Privacy",
     "SyncResult",
     "call_hub",

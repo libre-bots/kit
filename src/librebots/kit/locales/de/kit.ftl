@@ -68,8 +68,5 @@ kit-language-changed = Auf diesem Server schreibt { $bot } jetzt auf { $language
 kit-language-unknown = { $bot } kann in dieser Sprache nicht schreiben. Möglich sind: { $languages }.
     .title = Sprache nicht verfügbar
 
-kit-presence-servers = Auf { $servers ->
-        [one] { $servers } Server
-       *[other] { $servers } Servern
-    }
-kit-presence-version = v{ $version }
+kit-presence-servers = über { $servers } Server
+kit-presence-version = auf v{ $version }

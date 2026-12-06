@@ -1,15 +1,14 @@
-"""Shows a custom status that changes every minute: the bot's server count, its version and a line of its own.
+"""Shows a status that changes every minute: the bot's server count, its version and then the bot's own lines.
 
-Needs `BotInfo`, `Hub` and a `Catalog` with kit's texts and the bot's `bot-presence` in lightbulb's dependency
+Needs `BotInfo`, `Hub`, `Presence` and a `Catalog` with kit's texts and the bot's line texts in lightbulb's dependency
 injection. The status is the same in every server, so it is always the English (`en-US`) text.
 """
 
 from __future__ import annotations
 
 import asyncio
-import itertools
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 import hikari
 import lightbulb
@@ -18,15 +17,15 @@ from librebots.hub.v1.stats_pb2 import GetStatsRequest
 from librebots.kit.bot import BotInfo
 from librebots.kit.hub import Hub, HubError, call_hub
 from librebots.kit.i18n import Catalog
+from librebots.kit.presence import Presence, PresenceLine
 
-__all__ = ["loader", "rotate_presence"]
+__all__ = ["kit_lines", "loader", "rotate_presence"]
 
 _LOGGER = logging.getLogger(__name__)
 _ENGLISH = "en-US"
 _STATS_TIMEOUT = 5
-# Discord limits presence updates, so a status shows no shorter than this.
+# Discord limits presence updates, so a line shows no shorter than this.
 _INTERVAL = 60
-_CUSTOM_STATUS = "Custom Status"
 
 loader = lightbulb.Loader()
 _rotations: dict[lightbulb.Client, asyncio.Task[None]] = {}
@@ -34,43 +33,61 @@ _rotations: dict[lightbulb.Client, asyncio.Task[None]] = {}
 
 async def rotate_presence(
     bot: hikari.GatewayBot,
-    info: BotInfo,
-    hub: Hub,
     catalog: Catalog,
+    lines: Sequence[PresenceLine],
     *,
     interval: float = _INTERVAL,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
-    """Show the server count, the version and `bot-presence` in turn on every shard, each for `interval` seconds.
+    """Show `lines` in turn on every shard, each for `interval` seconds, and start again after the last one.
 
-    Runs until cancelled. The server count comes from the hub each time; when the hub fails or does not know the bot,
-    the version follows at once. `sleep` waits the seconds it is given, `asyncio.sleep` unless a test stands in for it.
+    Runs until cancelled. A line whose figures are missing is skipped at once; when a whole round is skipped, the next
+    one starts after `interval` seconds. `sleep` waits the seconds it is given, `asyncio.sleep` unless a test stands in
+    for it.
     """
-    for line in itertools.cycle(("servers", "version", "bot")):
+    while True:
+        shown = False
+        for line in lines:
+            try:
+                figures: Mapping[str, int | str] | None = {} if line.figures is None else await line.figures()
+            except Exception:
+                _LOGGER.warning("Skipping %s in the presence: its figures failed", line.key, exc_info=True)
+                continue
+            if figures is None:
+                continue
+            shown = True
+            try:
+                text = catalog.text(_ENGLISH, line.key, **figures)
+                await bot.update_presence(activity=hikari.Activity(name=text, type=line.activity))
+            except Exception:
+                _LOGGER.warning("Could not show %s in the presence", line.key, exc_info=True)
+            await sleep(interval)
+        if not shown:
+            await sleep(interval)
+
+
+def kit_lines(info: BotInfo, hub: Hub) -> tuple[PresenceLine, PresenceLine]:
+    """Return the lines kit shows before the bot's own: the server count from the hub and the version."""
+
+    async def count_servers() -> dict[str, int] | None:
         try:
-            if line == "servers":
-                try:
-                    stats = await call_hub("GetStats", hub.stats.GetStats(GetStatsRequest(), timeout=_STATS_TIMEOUT))
-                except HubError as exc:
-                    _LOGGER.warning("Skipping the server count in the presence: %s", exc)
-                    continue
-                servers = next((entry.figures.guild_count for entry in stats.bots if entry.bot == info.hub_name), None)
-                if servers is None:
-                    _LOGGER.warning(
-                        "Skipping the server count in the presence: the hub has no bot named %r", info.hub_name
-                    )
-                    continue
-                text = catalog.text(_ENGLISH, "kit-presence-servers", servers=servers)
-            elif line == "version":
-                text = catalog.text(_ENGLISH, "kit-presence-version", version=info.version)
-            else:
-                text = catalog.text(_ENGLISH, "bot-presence")
-            await bot.update_presence(
-                activity=hikari.Activity(name=_CUSTOM_STATUS, state=text, type=hikari.ActivityType.CUSTOM)
-            )
-        except Exception:
-            _LOGGER.warning("Could not show the %s line in the presence", line, exc_info=True)
-        await sleep(interval)
+            stats = await call_hub("GetStats", hub.stats.GetStats(GetStatsRequest(), timeout=_STATS_TIMEOUT))
+        except HubError as exc:
+            _LOGGER.warning("Skipping the server count in the presence: %s", exc)
+            return None
+        servers = next((entry.figures.guild_count for entry in stats.bots if entry.bot == info.hub_name), None)
+        if servers is None:
+            _LOGGER.warning("Skipping the server count in the presence: the hub has no bot named %r", info.hub_name)
+            return None
+        return {"servers": servers}
+
+    async def read_version() -> dict[str, str]:
+        return {"version": info.version}
+
+    return (
+        PresenceLine(activity=hikari.ActivityType.WATCHING, key="kit-presence-servers", figures=count_servers),
+        PresenceLine(activity=hikari.ActivityType.PLAYING, key="kit-presence-version", figures=read_version),
+    )
 
 
 @loader.listener(hikari.StartedEvent)
@@ -81,10 +98,12 @@ async def _start_rotating_presence(
     info: BotInfo = lightbulb.di.INJECTED,
     hub: Hub = lightbulb.di.INJECTED,
     catalog: Catalog = lightbulb.di.INJECTED,
+    presence: Presence = lightbulb.di.INJECTED,
 ) -> None:
     if (running := _rotations.get(client)) is not None and not running.done():
         return
-    _rotations[client] = asyncio.create_task(rotate_presence(bot, info, hub, catalog), name="rotate the bot's presence")
+    lines = (*kit_lines(info, hub), *presence.lines)
+    _rotations[client] = asyncio.create_task(rotate_presence(bot, catalog, lines), name="rotate the bot's presence")
 
 
 @loader.listener(hikari.StoppingEvent)

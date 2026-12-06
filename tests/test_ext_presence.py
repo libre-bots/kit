@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
 from unittest.mock import AsyncMock, create_autospec
 
@@ -13,7 +13,7 @@ from hub_server import serving
 from librebots.hub.v1 import stats_pb2_grpc
 from stats_fakes import FakeStats
 
-from librebots.kit import LOCALES, BotInfo, Catalog, Hub
+from librebots.kit import LOCALES, BotInfo, Catalog, Hub, Presence, PresenceLine
 from librebots.kit.ext import presence
 
 EXTENSION = "librebots.kit.ext.presence"
@@ -24,9 +24,11 @@ STARBOARD = BotInfo(
     accent_color=0xEF9F27,
     source_url="https://github.com/libre-bots/starboard",
 )
-SERVERS = "In 1,234 servers"
-VERSION = "v1.2.0"
-OWN = "Pinning the best messages"
+SERVERS = (hikari.ActivityType.WATCHING, "over 1,234 servers")
+VERSION = (hikari.ActivityType.PLAYING, "on v1.2.0")
+STARS = (hikari.ActivityType.WATCHING, "42 starred messages")
+HINT = (hikari.ActivityType.LISTENING, "star reactions")
+HINT_LINE = PresenceLine(activity=hikari.ActivityType.LISTENING, key="bot-presence-hint")
 
 
 class Clock:
@@ -64,11 +66,19 @@ async def stats() -> AsyncGenerator[tuple[Hub, FakeStats]]:
 
 @pytest.fixture
 def catalog(tmp_path: Path) -> Catalog:
-    for locale, line in [("en-US", OWN), ("de", "Heftet die besten Nachrichten an")]:
+    texts = {
+        "en-US": "bot-presence-stars = { $stars } starred messages\nbot-presence-hint = star reactions\n",
+        "de": "bot-presence-stars = { $stars } markierte Nachrichten\nbot-presence-hint = Stern-Reaktionen\n",
+    }
+    for locale, text in texts.items():
         folder = tmp_path / locale
         folder.mkdir()
-        (folder / "bot.ftl").write_text(f"bot-presence = {line}\n", encoding="utf-8")
+        (folder / "bot.ftl").write_text(text, encoding="utf-8")
     return Catalog.load(LOCALES, tmp_path)
+
+
+def stars_line(figures: AsyncMock) -> PresenceLine:
+    return PresenceLine(activity=hikari.ActivityType.WATCHING, key="bot-presence-stars", figures=figures)
 
 
 class Rotation:
@@ -81,10 +91,13 @@ class Rotation:
         self.catalog = catalog
         self.task: asyncio.Task[None] | None = None
 
-    def start(self) -> asyncio.Task[None]:
-        rotation = presence.rotate_presence(self.bot, STARBOARD, self.hub, self.catalog, sleep=self.clock.sleep)
+    def start(self, lines: Sequence[PresenceLine]) -> asyncio.Task[None]:
+        rotation = presence.rotate_presence(self.bot, self.catalog, lines, sleep=self.clock.sleep)
         self.task = asyncio.create_task(rotation)
         return self.task
+
+    def start_with_kit_lines(self, *lines: PresenceLine) -> asyncio.Task[None]:
+        return self.start((*presence.kit_lines(STARBOARD, self.hub), *lines))
 
 
 @pytest.fixture
@@ -96,31 +109,40 @@ async def rotation(stats: tuple[Hub, FakeStats], catalog: Catalog) -> AsyncGener
         await asyncio.gather(rotation.task, return_exceptions=True)
 
 
-def shown(update: AsyncMock) -> list[str | None]:
+def shown(update: AsyncMock) -> list[tuple[hikari.ActivityType | int, str]]:
     activities: list[hikari.Activity] = [call.kwargs["activity"] for call in update.await_args_list]
-    assert all(activity.type is hikari.ActivityType.CUSTOM for activity in activities)
-    return [activity.state for activity in activities]
+    assert all(activity.state is None for activity in activities)
+    return [(activity.type, activity.name) for activity in activities]
 
 
-async def test_shows_the_servers_the_version_and_the_bot_line_in_turn_and_starts_again(rotation: Rotation) -> None:
-    rotation.start()
+async def test_shows_kit_lines_then_the_bot_lines_each_with_its_activity_and_starts_again(rotation: Rotation) -> None:
+    rotation.start_with_kit_lines(stars_line(AsyncMock(return_value={"stars": 42})), HINT_LINE)
 
-    waits = await rotation.clock.wake(4)
+    waits = await rotation.clock.wake(5)
 
-    assert shown(rotation.update) == [SERVERS, VERSION, OWN, SERVERS]
-    assert waits == [60, 60, 60, 60]
+    assert shown(rotation.update) == [SERVERS, VERSION, STARS, HINT, SERVERS]
+    assert waits == [60, 60, 60, 60, 60]
 
 
-@pytest.mark.parametrize(("count", "line"), [(1, "In 1 server"), (1234, SERVERS)])
+async def test_fills_a_text_with_figures_fetched_each_time_the_line_comes_up(rotation: Rotation) -> None:
+    figures = AsyncMock(side_effect=[{"stars": 42}, {"stars": 7}])
+    rotation.start([stars_line(figures)])
+
+    await rotation.clock.wake(2)
+
+    assert shown(rotation.update) == [STARS, (hikari.ActivityType.WATCHING, "7 starred messages")]
+
+
+@pytest.mark.parametrize(("count", "text"), [(1, "over 1 server"), (1234, "over 1,234 servers")])
 async def test_counts_the_servers_of_the_bot_itself(
-    stats: tuple[Hub, FakeStats], rotation: Rotation, count: int, line: str
+    stats: tuple[Hub, FakeStats], rotation: Rotation, count: int, text: str
 ) -> None:
     stats[1].guilds["starboard"] = count
-    rotation.start()
+    rotation.start_with_kit_lines()
 
     await rotation.clock.wake()
 
-    assert shown(rotation.update) == [line]
+    assert shown(rotation.update) == [(hikari.ActivityType.WATCHING, text)]
 
 
 @pytest.mark.parametrize("cause", ["hub down", "bot unknown to the hub"])
@@ -134,28 +156,78 @@ async def test_skips_the_server_line_without_a_count_from_the_hub(
         del fake.guilds["starboard"]
 
     with caplog.at_level(logging.WARNING, logger=presence.__name__):
-        rotation.start()
+        rotation.start_with_kit_lines(HINT_LINE)
         waits = await rotation.clock.wake(2)
         fake.failing = False
         fake.guilds["starboard"] = 1234
         await rotation.clock.wake()
 
-    assert shown(rotation.update) == [VERSION, OWN, SERVERS]
+    assert shown(rotation.update) == [VERSION, HINT, SERVERS]
     assert waits == [60, 60]
     assert "server count" in caplog.text
+
+
+@pytest.mark.parametrize("cause", ["no figures", "figures failed"])
+async def test_skips_a_line_without_figures_at_once(
+    rotation: Rotation, caplog: pytest.LogCaptureFixture, cause: str
+) -> None:
+    if cause == "no figures":
+        figures = AsyncMock(return_value=None)
+    else:
+        figures = AsyncMock(side_effect=RuntimeError("no database"))
+
+    with caplog.at_level(logging.WARNING, logger=presence.__name__):
+        task = rotation.start([stars_line(figures), HINT_LINE])
+        waits = await rotation.clock.wake(2)
+
+    assert shown(rotation.update) == [HINT, HINT]
+    assert waits == [60, 60]
+    assert figures.await_count == 2
+    assert not task.done()
+    assert ("bot-presence-stars" in caplog.text) == (cause == "figures failed")
+
+
+async def test_waits_the_interval_when_every_line_is_skipped(rotation: Rotation) -> None:
+    figures = AsyncMock(return_value=None)
+    rotation.start([stars_line(figures)])
+
+    waits = await rotation.clock.wake(2)
+
+    assert waits == [60, 60]
+    assert figures.await_count == 2
+    assert shown(rotation.update) == []
 
 
 async def test_goes_on_after_a_failed_presence_update(rotation: Rotation, caplog: pytest.LogCaptureFixture) -> None:
     rotation.update.side_effect = [hikari.ComponentStateConflictError("bot is not running"), None, None]
 
     with caplog.at_level(logging.WARNING, logger=presence.__name__):
-        task = rotation.start()
+        task = rotation.start_with_kit_lines(HINT_LINE)
         waits = await rotation.clock.wake(3)
 
-    assert shown(rotation.update) == [SERVERS, VERSION, OWN]
+    assert shown(rotation.update) == [SERVERS, VERSION, HINT]
     assert waits == [60, 60, 60]
     assert not task.done()
-    assert "servers line" in caplog.text
+    assert "kit-presence-servers" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "activity",
+    [
+        hikari.ActivityType.PLAYING,
+        hikari.ActivityType.WATCHING,
+        hikari.ActivityType.LISTENING,
+        hikari.ActivityType.COMPETING,
+    ],
+)
+def test_takes_the_activities_discord_writes_before_a_text(activity: hikari.ActivityType) -> None:
+    assert PresenceLine(activity=activity, key="bot-presence-hint").activity is activity
+
+
+@pytest.mark.parametrize("activity", [hikari.ActivityType.STREAMING, hikari.ActivityType.CUSTOM])
+def test_refuses_streaming_and_custom_lines(activity: hikari.ActivityType) -> None:
+    with pytest.raises(ValueError, match=activity.name):
+        PresenceLine(activity=activity, key="bot-presence-hint")
 
 
 async def test_starts_with_the_bot_and_stops_quietly(
@@ -178,6 +250,7 @@ async def test_starts_with_the_bot_and_stops_quietly(
     registry.register_value(BotInfo, STARBOARD)
     registry.register_value(Hub, stats[0])
     registry.register_value(Catalog, catalog)
+    registry.register_value(Presence, Presence(lines=(HINT_LINE,)))
     await client.load_extensions(EXTENSION)
 
     with caplog.at_level(logging.DEBUG):
@@ -206,6 +279,7 @@ async def test_starts_one_rotation_only_and_stops_it_when_unloaded(
     registry.register_value(BotInfo, STARBOARD)
     registry.register_value(Hub, stats[0])
     registry.register_value(Catalog, catalog)
+    registry.register_value(Presence, Presence(lines=()))
     await client.load_extensions(EXTENSION)
 
     await events.dispatch(hikari.StartedEvent(app=app), return_tasks=True)

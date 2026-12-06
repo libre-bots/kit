@@ -279,7 +279,7 @@ async def test_waits_the_interval_when_every_line_is_skipped(rotation: Rotation)
 
 
 async def test_goes_on_after_a_failed_presence_update(rotation: Rotation, caplog: pytest.LogCaptureFixture) -> None:
-    rotation.update.side_effect = [hikari.ComponentStateConflictError("bot is not running"), None, None]
+    rotation.update.side_effect = [RuntimeError("bad payload"), None, None]
 
     with caplog.at_level(logging.WARNING, logger=presence.__name__):
         task = rotation.start_with_kit_lines(HINT_LINE)
@@ -289,6 +289,22 @@ async def test_goes_on_after_a_failed_presence_update(rotation: Rotation, caplog
     assert waits == [60, 60, 60]
     assert not task.done()
     assert "kit-presence-servers" in caplog.text
+
+
+async def test_stays_quiet_while_the_gateway_is_disconnected(
+    rotation: Rotation, caplog: pytest.LogCaptureFixture
+) -> None:
+    disconnected = hikari.ComponentStateConflictError("shard 0 is not connected so it cannot be interacted with")
+    rotation.update.side_effect = [disconnected, disconnected, None]
+
+    with caplog.at_level(logging.INFO, logger=presence.__name__):
+        task = rotation.start_with_kit_lines(HINT_LINE)
+        waits = await rotation.clock.wake(3)
+
+    assert shown(rotation.update) == [SERVERS, VERSION, HINT]
+    assert waits == [60, 60, 60]
+    assert not task.done()
+    assert not caplog.records
 
 
 @pytest.mark.parametrize(

@@ -77,6 +77,8 @@ async def rotate_presence(
             try:
                 text = catalog.text(_ENGLISH, line.key, **figures)
                 await bot.update_presence(activity=hikari.Activity(name=text, type=line.activity))
+            except hikari.ComponentStateConflictError:
+                _LOGGER.debug("Not showing %s in the presence while the gateway is disconnected", line.key)
             except Exception:
                 _LOGGER.warning("Could not show %s in the presence", line.key, exc_info=True)
             await sleep(interval)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
 from unittest.mock import AsyncMock, create_autospec
@@ -187,6 +188,27 @@ async def test_skips_a_line_without_figures_at_once(
     assert ("bot-presence-stars" in caplog.text) == (cause == "figures failed")
 
 
+async def test_skips_a_line_whose_figures_take_too_long(rotation: Rotation) -> None:
+    async def never_ready() -> dict[str, int]:
+        await asyncio.Event().wait()
+        return {}
+
+    task = asyncio.create_task(
+        presence.rotate_presence(
+            rotation.bot,
+            rotation.catalog,
+            [stars_line(AsyncMock(side_effect=never_ready)), HINT_LINE],
+            figures_timeout=0.01,
+            sleep=rotation.clock.sleep,
+        )
+    )
+    rotation.task = task
+
+    await rotation.clock.wake()
+
+    assert shown(rotation.update) == [HINT]
+
+
 async def test_waits_the_interval_when_every_line_is_skipped(rotation: Rotation) -> None:
     figures = AsyncMock(return_value=None)
     rotation.start([stars_line(figures)])
@@ -289,3 +311,41 @@ async def test_starts_one_rotation_only_and_stops_it_when_unloaded(
 
     assert len(rotations) == 1
     assert rotations[0].cancelled()
+
+
+async def test_rotates_the_kit_lines_and_then_the_lines_the_bot_registered(
+    stats: tuple[Hub, FakeStats], catalog: Catalog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rotated: list[Sequence[PresenceLine]] = []
+    started = asyncio.Event()
+
+    async def note_lines(_: hikari.GatewayBot, __: Catalog, lines: Sequence[PresenceLine]) -> None:
+        rotated.append(lines)
+        started.set()
+
+    mock = create_autospec(hikari.GatewayBot, instance=True)
+    events = mock.event_manager = hikari.impl.EventManagerImpl(
+        hikari.impl.EntityFactoryImpl(mock), hikari.impl.EventFactoryImpl(mock), hikari.Intents.NONE
+    )
+    app: hikari.GatewayBot = mock
+    client = lightbulb.client_from_app(app, sync_commands=False)
+    registry = client.di.registry_for(lightbulb.di.Contexts.DEFAULT)
+    registry.register_value(BotInfo, STARBOARD)
+    registry.register_value(Hub, stats[0])
+    registry.register_value(Catalog, catalog)
+    registry.register_value(Presence, Presence(lines=(HINT_LINE,)))
+    await client.load_extensions(EXTENSION)
+    # Unloading drops the module, so the listener lives in the one this load imported.
+    monkeypatch.setattr(sys.modules[EXTENSION], "rotate_presence", note_lines)
+
+    await events.dispatch(hikari.StartedEvent(app=app), return_tasks=True)
+    async with asyncio.timeout(2):
+        await started.wait()
+    await client.unload_extensions(EXTENSION)
+
+    (lines,) = rotated
+    assert [(line.activity, line.key) for line in lines] == [
+        (hikari.ActivityType.WATCHING, "kit-presence-servers"),
+        (hikari.ActivityType.PLAYING, "kit-presence-version"),
+        (hikari.ActivityType.LISTENING, "bot-presence-hint"),
+    ]

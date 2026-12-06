@@ -16,6 +16,7 @@ stars = { $count ->
    *[other] { $count } stars
 }
 english-only = Only in English
+named = { $key } and { $locale }
 cmd-star =
     .name = star
     .description = Show the starboard
@@ -49,6 +50,10 @@ def catalog(tmp_path: Path) -> Catalog:
 
 def test_formats_a_text_with_arguments(catalog: Catalog) -> None:
     assert catalog.text("en-US", "saved", count=3) == "Saved 3 stars"
+
+
+def test_takes_arguments_named_like_its_own_parameters(catalog: Catalog) -> None:
+    assert catalog.text("en-US", "named", key="a key", locale="a locale") == "a key and a locale"
 
 
 @pytest.mark.parametrize(("count", "expected"), [(1, "Ein Stern"), (3, "3 Sterne")])

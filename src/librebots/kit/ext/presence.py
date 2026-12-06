@@ -26,6 +26,7 @@ _ENGLISH = "en-US"
 _STATS_TIMEOUT = 5
 # Discord limits presence updates, so a line shows no shorter than this.
 _INTERVAL = 60
+_FIGURES_TIMEOUT = 10
 
 loader = lightbulb.Loader()
 _rotations: dict[lightbulb.Client, asyncio.Task[None]] = {}
@@ -37,19 +38,23 @@ async def rotate_presence(
     lines: Sequence[PresenceLine],
     *,
     interval: float = _INTERVAL,
+    figures_timeout: float = _FIGURES_TIMEOUT,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Show `lines` in turn on every shard, each for `interval` seconds, and start again after the last one.
 
-    Runs until cancelled. A line whose figures are missing is skipped at once; when a whole round is skipped, the next
-    one starts after `interval` seconds. `sleep` waits the seconds it is given, `asyncio.sleep` unless a test stands in
-    for it.
+    Runs until cancelled. A line whose figures are missing, fail or take longer than `figures_timeout` seconds is
+    skipped at once; when a whole round is skipped, the next one starts after `interval` seconds. `sleep` waits the
+    seconds it is given, `asyncio.sleep` unless a test stands in for it.
     """
     while True:
         shown = False
         for line in lines:
             try:
-                figures: Mapping[str, int | str] | None = {} if line.figures is None else await line.figures()
+                figures: Mapping[str, int | str] | None = {}
+                if line.figures is not None:
+                    async with asyncio.timeout(figures_timeout):
+                        figures = await line.figures()
             except Exception:
                 _LOGGER.warning("Skipping %s in the presence: its figures failed", line.key, exc_info=True)
                 continue

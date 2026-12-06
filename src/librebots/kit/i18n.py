@@ -57,7 +57,7 @@ class Catalog(msgspec.Struct, frozen=True):
         """The languages that have texts, for example to offer them in a set-up command."""
         return frozenset(hikari.Locale(code) for code in self._bundles)
 
-    def text(self, locale: hikari.Locale | str, key: str, **args: str | int | float) -> str:
+    def text(self, locale: hikari.Locale | str, key: str, /, **args: str | int | float) -> str:
         """Return the text for `key` in `locale`, else in another variant of that language, else in English.
 
         `key` is a message id, or `message.attribute` for an attribute. Raises `KeyError` if no language has it.

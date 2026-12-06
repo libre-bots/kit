@@ -64,6 +64,8 @@ async def rotate_presence(
                 _LOGGER.warning("Skipping %s in the presence: its figures were cancelled", line.key)
                 continue
             except Exception:
+                if rotation is not None and rotation.cancelling():
+                    raise asyncio.CancelledError from None
                 _LOGGER.warning("Skipping %s in the presence: its figures failed", line.key, exc_info=True)
                 continue
             # A figures callback may swallow the cancellation that stops the rotation.

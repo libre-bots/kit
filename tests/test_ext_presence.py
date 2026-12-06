@@ -240,7 +240,8 @@ async def test_skips_figures_cancelled_on_their_own_and_goes_on(rotation: Rotati
     assert shown(rotation.update) == [HINT, HINT]
 
 
-async def test_stops_even_when_figures_swallow_the_cancellation(rotation: Rotation) -> None:
+@pytest.mark.parametrize("ending", ["returns figures", "raises another error"])
+async def test_stops_even_when_figures_swallow_the_cancellation(rotation: Rotation, ending: str) -> None:
     waiting = asyncio.Event()
 
     async def stubborn() -> dict[str, int]:
@@ -248,10 +249,12 @@ async def test_stops_even_when_figures_swallow_the_cancellation(rotation: Rotati
         try:
             await asyncio.Event().wait()
         except asyncio.CancelledError:
-            pass
+            if ending == "raises another error":
+                raise RuntimeError("cleanup failed") from None
         return {"stars": 1}
 
-    task = rotation.start([stars_line(AsyncMock(side_effect=stubborn)), HINT_LINE])
+    next_figures = AsyncMock(return_value={"stars": 2})
+    task = rotation.start([stars_line(AsyncMock(side_effect=stubborn)), stars_line(next_figures)])
     async with asyncio.timeout(2):
         await waiting.wait()
 
@@ -261,6 +264,7 @@ async def test_stops_even_when_figures_swallow_the_cancellation(rotation: Rotati
 
     assert task.cancelled()
     assert shown(rotation.update) == []
+    next_figures.assert_not_awaited()
 
 
 async def test_waits_the_interval_when_every_line_is_skipped(rotation: Rotation) -> None:

@@ -42,6 +42,6 @@ jobs:
     permissions: {}
     steps:
       - name: Check the results
-        uses: libre-bots/.github/actions/ci-done@4ceec5ca66f3e4ad2b85a03f24d14b281bbede0e # v0.1.0
+        uses: libre-bots/.github/actions/ci-done@57385cedcaf16bf5700f468b5469e663932abce3 # v0.2.0
         with:
           needs: ${{ toJSON(needs) }}

@@ -99,5 +99,9 @@ mise install
 
 ## Releases
 
-A maintainer runs `release` in the Actions tab on `main` and chooses `patch`, `minor` or `major`, optionally as a
-release candidate. The run publishes the package to PyPI.
+Every pull request except Renovate's and the release pull requests adds a changelog fragment to `changes/`, as the
+[contributing guide](https://github.com/libre-bots/.github/blob/main/CONTRIBUTING.md#changelog-fragments) describes;
+CI fails without one. A maintainer runs `release` in the Actions tab on `main` and chooses `patch`, `minor` or
+`major`, optionally as a release candidate. The run opens a release pull request that turns the fragments into a
+section of `CHANGELOG.md`. Merging it publishes the GitHub release and the package `librebots-kit` on PyPI, and
+announces the release on Discord unless it is a release candidate.

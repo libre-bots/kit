@@ -77,6 +77,14 @@ reviews:
         Documentation is short, plain English for someone who runs or uses the project. Flag statements that no
         longer match the code or workflows in the same pull request, commands that would not work as written, and
         promotional language.
+    - path: "changes/**"
+      instructions: >-
+        Changelog fragments, written as the section "Changelog fragments" of CONTRIBUTING.md in libre-bots/.github
+        describes. Flag a type that does not fit the change; a fragment longer than one short line, unless it is a
+        short head line ending in a colon followed by a "- " list; a line that is neither imperative nor says what
+        something "is now"; a full stop at the end; a reason that is obvious or longer than a short clause;
+        identifiers, commands, settings, environment variables or workflow inputs without backticks; and any link,
+        "this PR" or emoji.
     - path: "src/librebots/kit/**"
       instructions: >-
         The shared toolbox every Libre Bot uses, published as librebots-kit. It is not a framework: nothing may run

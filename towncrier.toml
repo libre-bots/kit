@@ -1,0 +1,15 @@
+[tool.towncrier]
+directory = "changes"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## {version} ({project_date})"
+issue_format = "[#{issue}](https://github.com/libre-bots/kit/pull/{issue})"
+# Fragments of the type internal are checked but never listed; the release pull request deletes them.
+type = [
+    { name = "Breaking Changes", directory = "breaking", showcontent = true },
+    { name = "Deprecation", directory = "deprecation", showcontent = true },
+    { name = "Features", directory = "feature", showcontent = true },
+    { name = "Optimizations", directory = "optimization", showcontent = true },
+    { name = "Bugfixes", directory = "bugfix", showcontent = true },
+    { name = "Documentation Improvements", directory = "documentation", showcontent = true },
+]

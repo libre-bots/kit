@@ -34,14 +34,19 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: make test
 
+  changelog:
+    permissions:
+      contents: read
+    uses: libre-bots/.github/.github/workflows/changelog-check.yml@7364c1217eac39ec662b07c9ba9329275b641c55 # v0.4.0
+
   ci-done:
     name: CI Done
     if: ${{ always() }}
-    needs: [lint, test]
+    needs: [lint, test, changelog]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Check the results
-        uses: libre-bots/.github/actions/ci-done@57385cedcaf16bf5700f468b5469e663932abce3 # v0.2.0
+        uses: libre-bots/.github/actions/ci-done@7364c1217eac39ec662b07c9ba9329275b641c55 # v0.4.0
         with:
           needs: ${{ toJSON(needs) }}

@@ -12,25 +12,42 @@ on:
         description: Create a release candidate.
         type: boolean
         default: false
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
 
-concurrency: release
+concurrency:
+  group: release-${{ github.event_name }}
+  queue: max
 
 permissions: {}
 
 jobs:
-  prepare:
+  pull-request:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     permissions:
-      contents: write
-      packages: write
-      checks: read
-    uses: libre-bots/.github/.github/workflows/release-prepare.yml@57385cedcaf16bf5700f468b5469e663932abce3 # v0.2.0
+      contents: read
+    uses: libre-bots/.github/.github/workflows/release-pull-request.yml@7364c1217eac39ec662b07c9ba9329275b641c55 # v0.4.0
     with:
       bump: ${{ inputs.bump }}
       prerelease: ${{ inputs.prerelease }}
+      app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+    secrets:
+      app-key: ${{ secrets.RELEASE_APP_KEY }}
+
+  prepare:
+    if: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: write
+      checks: read
+      packages: write
+    uses: libre-bots/.github/.github/workflows/release-prepare.yml@7364c1217eac39ec662b07c9ba9329275b641c55 # v0.4.0
+    with:
       python-projects: .:librebots.kit
 
   pypi:
     needs: prepare
+    if: ${{ needs.prepare.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -49,17 +66,30 @@ jobs:
 
   finish:
     needs: [prepare, pypi]
+    if: ${{ needs.prepare.outputs.release == 'true' }}
     permissions:
       contents: write
       packages: write
       id-token: write
       attestations: write
-    uses: libre-bots/.github/.github/workflows/release-finish.yml@57385cedcaf16bf5700f468b5469e663932abce3 # v0.2.0
+    uses: libre-bots/.github/.github/workflows/release-finish.yml@7364c1217eac39ec662b07c9ba9329275b641c55 # v0.4.0
     with:
       tag: ${{ needs.prepare.outputs.tag }}
       version: ${{ needs.prepare.outputs.version }}
       python-version: ${{ needs.prepare.outputs.python-version }}
-      previous-tag: ${{ needs.prepare.outputs.previous-tag }}
       prerelease: ${{ needs.prepare.outputs.prerelease }}
       images: ${{ needs.prepare.outputs.images }}
       python-distributions: librebots-kit
+      notes: ${{ needs.prepare.outputs.notes }}
+
+  announce:
+    needs: [prepare, finish]
+    permissions: {}
+    uses: libre-bots/.github/.github/workflows/release-announce.yml@7364c1217eac39ec662b07c9ba9329275b641c55 # v0.4.0
+    with:
+      name: librebots-kit
+      colour: "#F1EFE8"
+      version: ${{ needs.prepare.outputs.version }}
+      notes: ${{ needs.prepare.outputs.notes }}
+    secrets:
+      discord-webhook: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
